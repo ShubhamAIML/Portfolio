@@ -108,3 +108,8 @@ class Config:
     CLOUDINARY_CLOUD_NAME = os.environ.get("CLOUDINARY_CLOUD_NAME", "").strip()
     CLOUDINARY_API_KEY = os.environ.get("CLOUDINARY_API_KEY", "").strip()
     CLOUDINARY_API_SECRET = os.environ.get("CLOUDINARY_API_SECRET", "").strip()
+
+    # Gemini AI Project Auto-Fill (GitHub Repo Analyzer)
+    GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+    GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash").strip() or "gemini-3.6-flash"
+    GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "").strip()

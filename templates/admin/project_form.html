@@ -30,10 +30,59 @@
         <div class="panel-header">
             <div>
                 <div class="panel-title">Project Details</div>
-                <div class="form-help">Fields marked * are required. Advanced case-study sections are optional.</div>
+                <div class="form-help">Fields marked * are required. Use AI Auto-Fill below to populate details from GitHub, then add your Thumbnail, Screenshots &amp; YouTube links manually.</div>
             </div>
             <span class="badge badge-{{ project.status }}">{{ project.status }}</span>
         </div>
+
+        <details class="collapsible-section ai-fill-card" id="aiFillCard">
+            <summary class="ai-fill-summary">
+                <span class="ai-fill-title-wrap">
+                    <span class="ai-fill-icon"><i class="fas fa-wand-magic-sparkles"></i></span>
+                    <span>
+                        <span class="ai-fill-title">Fill with AI (GitHub → Gemini)</span>
+                        <span class="form-help" style="display:block; margin-top:2px;">Click to auto-fill project &amp; case-study details from a GitHub link</span>
+                    </span>
+                </span>
+                <span class="ai-fill-summary-right">
+                    {% if has_gemini_ai %}
+                    <span class="badge badge-connected"><i class="fas fa-sparkles"></i> {{ gemini_model }}</span>
+                    {% else %}
+                    <span class="badge badge-warning" title="Configure GEMINI_API_KEY in .env">
+                        <i class="fas fa-triangle-exclamation"></i> Key Needed
+                    </span>
+                    {% endif %}
+                    <i class="fas fa-chevron-down ai-chevron"></i>
+                </span>
+            </summary>
+
+            <div class="ai-fill-body">
+                <div class="ai-fill-controls">
+                    <div class="input-icon-wrap" style="flex:1; min-width:240px;">
+                        <i class="fab fa-github"></i>
+                        <input type="url" id="aiGithubUrl" class="form-input" value="{{ project.github_url }}" placeholder="https://github.com/ShubhamAIML/your-project-repo" autocomplete="off">
+                    </div>
+                    <button type="button" class="btn btn-primary" id="aiFillBtn">
+                        <i class="fas fa-wand-magic-sparkles"></i> Fill with AI
+                    </button>
+                </div>
+
+                <div class="ai-fill-options">
+                    <input type="text" id="aiExtraNotes" class="form-input ai-notes-input" placeholder="Optional AI focus notes (e.g. highlight FastAPI latency, Docker deployment, 95% F1 score)">
+                    <label class="checkbox-row ai-overwrite-toggle">
+                        <input type="checkbox" id="aiOverwriteExisting" {{ 'checked' if mode == 'create' }}>
+                        <span>Overwrite non-empty text fields</span>
+                    </label>
+                </div>
+
+                <div class="ai-manual-note">
+                    <i class="fas fa-shield-check"></i>
+                    <span><strong>Manual fields stay untouched:</strong> Thumbnail, Screenshots, YouTube Video, YouTube Shorts, Status, Pin, Featured &amp; Sort Order.</span>
+                </div>
+
+                <div class="ai-fill-status" id="aiFillStatus" style="display:none;"></div>
+            </div>
+        </details>
 
         <div class="form-section-title">1. Basic Information</div>
         <div class="form-grid">
@@ -144,7 +193,7 @@
                 </select>
             </div>
             <div class="form-group">
-                <label class="form-label" for="projSortOrder">Sort Order (lower appears first)</label>
+                <label class="form-label" for="projSortOrder">Sort Order (1 = top; new projects shift older ones down)</label>
                 <input type="number" id="projSortOrder" class="form-input" value="{{ project.sort_order }}" min="1">
             </div>
             <div class="form-group full" style="display:flex; flex-direction:column; gap:10px;">
@@ -159,7 +208,7 @@
             </div>
         </div>
 
-        <details class="collapsible-section" open>
+        <details class="collapsible-section" id="caseStudyDetails" open>
             <summary>
                 <span><i class="fas fa-layer-group"></i> 4. Case Study &amp; Extra Project Information (Synced to Google Sheet)</span>
                 <i class="fas fa-chevron-down"></i>
@@ -327,6 +376,179 @@ document.addEventListener("DOMContentLoaded", function () {
     });
     updatePreview();
 
+    // Fill with AI (GitHub -> Gemini)
+    const aiGithubInput = document.getElementById("aiGithubUrl");
+    const aiExtraNotesInput = document.getElementById("aiExtraNotes");
+    const aiOverwriteCheckbox = document.getElementById("aiOverwriteExisting");
+    const aiFillBtn = document.getElementById("aiFillBtn");
+    const aiFillStatus = document.getElementById("aiFillStatus");
+
+    if (aiGithubInput && githubInput) {
+        aiGithubInput.addEventListener("input", () => {
+            githubInput.value = aiGithubInput.value;
+            updatePreview();
+        });
+        githubInput.addEventListener("input", () => {
+            aiGithubInput.value = githubInput.value;
+        });
+    }
+
+    function setAiStatusBanner(message, variant) {
+        if (!aiFillStatus) return;
+        if (!message) {
+            aiFillStatus.style.display = "none";
+            aiFillStatus.innerHTML = "";
+            return;
+        }
+        aiFillStatus.className = "ai-fill-status is-" + (variant || "info");
+        aiFillStatus.style.display = "flex";
+        aiFillStatus.textContent = message;
+    }
+
+    function flashAiField(el) {
+        if (!el) return;
+        el.classList.remove("ai-filled-flash");
+        void el.offsetWidth;
+        el.classList.add("ai-filled-flash");
+        setTimeout(() => el.classList.remove("ai-filled-flash"), 1800);
+    }
+
+    function applyAiGeneratedFields(fields, overwrite) {
+        if (!fields || typeof fields !== "object") return { updated: 0, skipped: 0 };
+        let updated = 0;
+        let skipped = 0;
+
+        function setInputValue(elId, value) {
+            const el = document.getElementById(elId);
+            if (!el || value === undefined || value === null) return false;
+            const nextVal = String(value).trim();
+            if (!nextVal) return false;
+            const curVal = String(el.value || "").trim();
+            if (curVal && !overwrite) {
+                skipped += 1;
+                return false;
+            }
+            if (curVal !== nextVal) {
+                el.value = nextVal;
+                flashAiField(el);
+            }
+            updated += 1;
+            return true;
+        }
+
+        // Core text & link fields (Thumbnail, Screenshots, Video, Shorts, Status, Pin, Featured, Sort Order are strictly untouched)
+        setInputValue("projTitle", fields.title);
+        if (setInputValue("projSlug", fields.slug)) {
+            slugManuallyEdited = Boolean(slugInput.value.trim());
+        }
+        setInputValue("projShortDesc", fields.short_description);
+        setInputValue("projFullDesc", fields.full_description);
+        if (Array.isArray(fields.technologies) && fields.technologies.length) {
+            setInputValue("projTechnologies", fields.technologies.join(", "));
+        }
+        setInputValue("projGithubUrl", fields.github_url);
+        if (aiGithubInput && fields.github_url) {
+            aiGithubInput.value = fields.github_url;
+        }
+        setInputValue("projLiveUrl", fields.live_url);
+        setInputValue("projDocsUrl", fields.docs_url);
+        setInputValue("projDemoUrl", fields.demo_url);
+        setInputValue("projImageAlt", fields.image_alt);
+
+        // Categories (Primary + Additional filter checkboxes)
+        const primarySelect = document.getElementById("projPrimaryCategory");
+        const checkedBoxes = Array.from(form.querySelectorAll('input[name="categories"]'));
+        const hasCheckedBoxes = checkedBoxes.some(cb => cb.checked);
+        if (fields.category && primarySelect && (overwrite || mode === "create" || !hasCheckedBoxes)) {
+            const hasOption = Array.from(primarySelect.options).some(opt => opt.value === fields.category);
+            if (hasOption) {
+                primarySelect.value = fields.category;
+                flashAiField(primarySelect);
+                updated += 1;
+            }
+        }
+        if (Array.isArray(fields.categories) && fields.categories.length && (overwrite || mode === "create" || !hasCheckedBoxes)) {
+            const targetSet = new Set(fields.categories);
+            if (fields.category) targetSet.add(fields.category);
+            checkedBoxes.forEach(cb => {
+                cb.checked = targetSet.has(cb.value);
+            });
+        }
+
+        // Case study & technical fields (Section 4)
+        const caseFieldMap = [
+            ["projProblem", "problem_statement"],
+            ["projObjective", "objective"],
+            ["projContribution", "contribution"],
+            ["projArchitecture", "architecture_overview"],
+            ["projDataset", "dataset_info"],
+            ["projAlgorithms", "algorithms_models"],
+            ["projMetrics", "evaluation_metrics"],
+            ["projChallenges", "challenges"],
+            ["projSolutions", "solutions"],
+            ["projLearnings", "key_learnings"],
+            ["projFuture", "future_improvements"],
+        ];
+        caseFieldMap.forEach(([elId, key]) => setInputValue(elId, fields[key]));
+
+        const caseDetails = document.getElementById("caseStudyDetails");
+        if (caseDetails && !caseDetails.open) caseDetails.open = true;
+
+        updatePreview();
+        return { updated, skipped };
+    }
+
+    async function runAiFill(triggerBtn) {
+        const targetUrl = (aiGithubInput ? aiGithubInput.value.trim() : "") || (githubInput ? githubInput.value.trim() : "");
+        if (!targetUrl) {
+            showToast("Please paste a GitHub repository URL first.", "error");
+            if (aiGithubInput) aiGithubInput.focus();
+            return;
+        }
+        if (aiGithubInput) aiGithubInput.value = targetUrl;
+        if (githubInput) githubInput.value = targetUrl;
+
+        setAiStatusBanner("Inspecting GitHub repository structure, README, dependencies & code with Gemini AI...", "info");
+        try {
+            const res = await adminFetch("/admin/api/projects/ai-fill", {
+                method: "POST",
+                button: triggerBtn || aiFillBtn,
+                loadingText: "Analyzing...",
+                body: JSON.stringify({
+                    github_url: targetUrl,
+                    extra_notes: aiExtraNotesInput ? aiExtraNotesInput.value.trim() : "",
+                }),
+            });
+            const overwrite = aiOverwriteCheckbox ? aiOverwriteCheckbox.checked : true;
+            const stats = applyAiGeneratedFields(res.fields, overwrite);
+            const meta = res.meta || {};
+            const modelInfo = meta.fallback_used
+                ? `${meta.model_used || "Gemini"} (auto-fallback from ${meta.primary_model || "primary"})`
+                : (meta.model_used || "Gemini");
+            const summary = `Filled ${stats.updated} fields from ${meta.repo_full_name || "GitHub"} (${meta.files_inspected || 0} files via ${modelInfo})`
+                + (stats.skipped ? ` · Kept ${stats.skipped} existing text field(s)` : "")
+                + `. Review details & add your Thumbnail, Screenshots, Video/Shorts manually.`;
+            setAiStatusBanner(summary, "success");
+            showToast(res.message || "Project details filled with Gemini AI!");
+        } catch (err) {
+            setAiStatusBanner(err.message || "AI analysis failed.", "error");
+            showToast(err.message || "AI analysis failed.", "error");
+        }
+    }
+
+    if (aiFillBtn) {
+        aiFillBtn.addEventListener("click", () => runAiFill(aiFillBtn));
+    }
+    [aiGithubInput, aiExtraNotesInput].forEach(el => {
+        if (!el) return;
+        el.addEventListener("keydown", function (e) {
+            if (e.key === "Enter") {
+                e.preventDefault();
+                runAiFill(aiFillBtn);
+            }
+        });
+    });
+
     // Image upload modal triggers (Drag & Drop + File Select)
     const thumbUploadBtn = document.getElementById("thumbnailUploadBtn");
     if (thumbUploadBtn) {
@@ -403,7 +625,7 @@ document.addEventListener("DOMContentLoaded", function () {
             docs_url: document.getElementById("projDocsUrl").value.trim(),
             demo_url: document.getElementById("projDemoUrl").value.trim(),
             status: overrideStatus || statusSelect.value,
-            sort_order: parseInt(document.getElementById("projSortOrder").value || "100", 10),
+            sort_order: parseInt(document.getElementById("projSortOrder").value || (mode === "create" ? "1" : "100"), 10),
             featured: document.getElementById("projFeatured").checked,
             pinned: document.getElementById("projPinned").checked,
             problem_statement: document.getElementById("projProblem").value.trim(),

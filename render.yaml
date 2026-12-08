@@ -35,3 +35,9 @@ services:
         sync: false
       - key: MAIL_PASS
         sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.6-flash
+      - key: GITHUB_TOKEN
+        sync: false

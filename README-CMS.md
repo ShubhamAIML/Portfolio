@@ -29,6 +29,7 @@ Portfolio/
 │   ├── education_service.py            # Education CRUD & public sorting
 │   ├── email_service.py                # Gmail SMTP notifications, placeholder validation, test emails
 │   ├── experience_service.py           # Work experience CRUD & public sorting
+│   ├── gemini_project_service.py       # GitHub analyzer & Gemini AI structured auto-fill with multi-model fallback
 │   ├── google_sheets.py                # Thread-safe GoogleSheetsClient (google-auth + gspread)
 │   ├── image_service.py                # Cloudinary image/PDF uploads (f_auto,q_auto) + local fallback & connection check
 │   ├── ongoing_projects_service.py     # Ongoing research/dev projects CRUD + promote-to-Projects draft workflow
@@ -75,7 +76,7 @@ Portfolio/
 │       └── admin.js                    # CSRF adminFetch, upload/library modal, WebP/JPG/PNG converter & 800% touch zoom
 │
 └── tests/
-    └── test_cms.py                     # Automated pytest suite (19 tests)
+    └── test_cms.py                     # Automated pytest suite (21 tests)
 ```
 
 ---
@@ -88,6 +89,8 @@ Portfolio/
   - Default `CMS_CACHE_TTL=900` (15 minutes) + instant `instance/public_cache.json` snapshot fallback and `trigger_background_warm()` keep public pages (`/`, `/projects`, `/projects/<slug>`) fast without blocking visitors.
 - **Unified Upload Studio (Media Picker + On-Demand Converter + 800% Touch Zoom):** Every admin upload button (Profile Photo, Resume PDF, Project Thumbnail, Additional Screenshots) opens one dialog with both **Upload New** and **Media Library** picker tabs, plus an on-demand **Convert / Compress** studio (`WebP`, `JPEG`, `PNG`, quality/width controls, multi-image support, and `100%–800%` desktop + pinch-to-zoom inspection).
 - **Cloudinary Media Manager (`/admin/media`):** Supports **100+ `next_cursor` pagination**, **Copy Link**, **Replace** in-place, **Compress** (convert & overwrite uploaded images), **Direct Update** to Profile/Project, and permanent deletion.
+- **Gemini AI Project Auto-Fill (`/admin/projects/new` & `/edit`):** Collapsible **Fill with AI (GitHub → Gemini)** dropdown (`gemini-3.6-flash` primary with automatic multi-model fallback on timeout/404/429/503). Inspects repository metadata, language breakdown, file tree, `README`, dependencies, and key code files, then populates project details, **top 5 best technologies**, and case-study sections while keeping manual fields (**Thumbnail**, **Screenshots**, **YouTube Video**, **YouTube Shorts**, **Status**, **Pin/Featured**, **Sort Order**) untouched.
+- **Newest-First Project Ordering (`sort_order = 1` Default):** Newly added or promoted projects default to order `1` and automatically shift existing projects (`>= requested_order`) down by `+1` while still allowing manual order entry and drag-and-drop reordering.
 
 ---
 
@@ -203,6 +206,8 @@ MAIL_PASS=your-16-char-gmail-app-password
   - `GOOGLE_SERVICE_ACCOUNT_JSON`
   - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
   - `MAIL_USER`, `MAIL_PASS`
+  - `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.6-flash`
+  - `GITHUB_TOKEN` *(optional — raises GitHub REST API rate limits on shared IPs & reads private repos)*
   - `SESSION_COOKIE_SECURE=True`
 
 ---

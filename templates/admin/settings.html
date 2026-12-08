@@ -28,6 +28,14 @@
         <div class="settings-meta-label">Image Storage</div>
         <div class="settings-meta-val">{{ 'Cloudinary Cloud' if has_external_storage else 'URL / Google Drive' }}</div>
     </div>
+    <div class="settings-meta-tile">
+        <div class="settings-meta-label">Gemini AI Auto-Fill</div>
+        <div class="settings-meta-val">
+            <span class="badge {{ 'badge-connected' if has_gemini_ai else 'badge-error' }}" id="geminiMetaBadge">
+                {{ gemini_model if has_gemini_ai else 'Not Configured' }}
+            </span>
+        </div>
+    </div>
 </div>
 
 <div class="two-col-grid">
@@ -183,6 +191,30 @@
                 </button>
                 <a href="{{ url_for('admin.media_page') }}" class="btn btn-primary btn-sm">
                     <i class="fas fa-photo-film"></i> Open Media Library
+                </a>
+            </div>
+        </div>
+
+        <div class="panel-card">
+            <div class="panel-header">
+                <div class="panel-title">Gemini AI Auto-Fill (GitHub Analyzer)</div>
+                <span class="badge {{ 'badge-connected' if has_gemini_ai else 'badge-error' }}" id="geminiStatusBadge">
+                    {{ 'Configured' if has_gemini_ai else 'Not Configured' }}
+                </span>
+            </div>
+            <p class="form-help" style="margin-bottom: 12px;" id="geminiStatusMsg">
+                {% if has_gemini_ai %}
+                Model: <code>{{ gemini_model }}</code> — "Fill with AI" is active on New &amp; Edit Project pages.
+                {% else %}
+                Add <code>GEMINI_API_KEY</code> in <code>.env</code> (and Render Env Vars) to enable GitHub-to-Portfolio AI Auto-Fill.
+                {% endif %}
+            </p>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <button type="button" class="btn btn-secondary btn-sm" id="testGeminiBtn">
+                    <i class="fas fa-wand-magic-sparkles"></i> Test Gemini
+                </button>
+                <a href="{{ url_for('admin.project_new_page') }}" class="btn btn-primary btn-sm">
+                    <i class="fas fa-plus"></i> New Project with AI
                 </a>
             </div>
         </div>
@@ -404,6 +436,37 @@ document.addEventListener("DOMContentLoaded", function () {
                     badge.className = "badge badge-error";
                     badge.textContent = "Error";
                 }
+                if (msgEl) msgEl.textContent = err.message || "";
+                showToast(err.message, "error");
+            }
+        });
+    }
+
+    const testGeminiBtn = document.getElementById("testGeminiBtn");
+    if (testGeminiBtn) {
+        testGeminiBtn.addEventListener("click", async function () {
+            const badge = document.getElementById("geminiStatusBadge");
+            const metaBadge = document.getElementById("geminiMetaBadge");
+            const msgEl = document.getElementById("geminiStatusMsg");
+            try {
+                const res = await adminFetch("/admin/api/gemini/test", {
+                    method: "POST",
+                    button: testGeminiBtn,
+                    loadingText: "Testing..."
+                });
+                if (badge) {
+                    badge.className = "badge badge-connected";
+                    badge.textContent = "Connected";
+                }
+                if (metaBadge) metaBadge.className = "badge badge-connected";
+                if (msgEl) msgEl.textContent = res.message || "";
+                showToast(res.message);
+            } catch (err) {
+                if (badge) {
+                    badge.className = "badge badge-error";
+                    badge.textContent = "Error";
+                }
+                if (metaBadge) metaBadge.className = "badge badge-error";
                 if (msgEl) msgEl.textContent = err.message || "";
                 showToast(err.message, "error");
             }

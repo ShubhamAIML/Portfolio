@@ -314,15 +314,35 @@ class ProjectService:
         data = dict(payload)
         if not requested_id:
             data["id"] = self._next_project_id(projects)
-        if "sort_order" not in data or str(data.get("sort_order", "")).strip() == "":
-            max_order = max((int(p.get("sort_order", 0)) for p in projects), default=0)
-            data["sort_order"] = max_order + 1
+        raw_order = data.get("sort_order", "")
+        if raw_order is None or str(raw_order).strip() == "":
+            requested_order = 1
+        else:
+            requested_order = max(1, int(float(str(raw_order).strip())))
+        data["sort_order"] = requested_order
 
         normalized = normalize_project(data)
         normalized["slug"] = self._ensure_unique_slug(normalized["slug"], projects, exclude_id=normalized["id"])
 
-        self.sheets.append_record(self.worksheet_name, PROJECTS_HEADERS, serialize_project_row(normalized))
-        updated_list = self._sort_projects(list(projects) + [normalized])
+        has_order_collision = any(
+            int(p.get("sort_order", 100)) == requested_order
+            for p in projects
+        )
+        if has_order_collision:
+            shifted_projects: List[Dict[str, Any]] = []
+            for p in projects:
+                p_copy = dict(p)
+                cur_order = int(p_copy.get("sort_order", 100))
+                if cur_order >= requested_order:
+                    p_copy["sort_order"] = cur_order + 1
+                shifted_projects.append(normalize_project(p_copy, existing=p))
+            updated_list = self._sort_projects(shifted_projects + [normalized])
+            rows = [serialize_project_row(p) for p in updated_list]
+            self.sheets.replace_all_rows(self.worksheet_name, PROJECTS_HEADERS, rows)
+        else:
+            self.sheets.append_record(self.worksheet_name, PROJECTS_HEADERS, serialize_project_row(normalized))
+            updated_list = self._sort_projects(list(projects) + [normalized])
+
         self.cache.set(self.CACHE_KEY, updated_list)
         self.cache.save_public_snapshot(self.CACHE_KEY, self._public_snapshot_from(updated_list))
         return normalized

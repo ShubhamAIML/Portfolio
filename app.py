@@ -19,6 +19,7 @@ from services.auth_service import AuthService, get_csrf_token
 from services.cache_service import CacheService
 from services.education_service import EducationService
 from services.experience_service import ExperienceService
+from services.gemini_project_service import GeminiProjectService
 from services.google_sheets import GoogleSheetsClient
 from services.image_service import ImageService
 from services.ongoing_projects_service import OngoingProjectsService
@@ -117,6 +118,11 @@ def create_app(config_overrides: dict | None = None) -> Flask:
         cloudinary_api_key=app.config["CLOUDINARY_API_KEY"],
         cloudinary_api_secret=app.config["CLOUDINARY_API_SECRET"],
         max_bytes=app.config["MAX_CONTENT_LENGTH"],
+    )
+    app.extensions["gemini_project_service"] = GeminiProjectService(
+        api_key=app.config["GEMINI_API_KEY"],
+        model=app.config["GEMINI_MODEL"],
+        github_token=app.config["GITHUB_TOKEN"],
     )
 
     # Register Blueprints

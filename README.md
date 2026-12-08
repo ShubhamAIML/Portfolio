@@ -18,7 +18,8 @@ A modern, production-ready developer portfolio and headless-style CMS powered by
 ### Protected Admin CMS (`/admin`)
 - **Dashboard Overview (`/admin/dashboard`)**: Project stats, visitor trend chart, recent customer inquiries, Google Sheets connection status, and cache controls.
 - **Full Content Management**:
-  - **Projects (`/admin/projects`)**: Create/Edit/Preview, Draft/Published/Archived lifecycle, Pinned/Featured flags, drag-and-drop ordering, multi-category assignment, YouTube Video & Shorts links, and 11 optional case-study sections.
+  - **Projects (`/admin/projects`)**: Create/Edit/Preview, Draft/Published/Archived lifecycle, Pinned/Featured flags, newest-first default ordering (`sort_order = 1` automatically shifts older projects down while supporting manual order & drag-and-drop), multi-category assignment, YouTube Video & Shorts links, and 11 optional case-study sections.
+  - **Fill with AI (GitHub → Gemini)**: Collapsible AI assistant dropdown inside both New & Edit Project editors (`project_form.html`). Paste any GitHub repository URL (`gemini-3.6-flash` primary with automatic fallback across `gemini-3-flash-preview`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, etc.) to analyze repo metadata, file tree, README, dependencies & entry files and auto-populate title, slug, categories, descriptions, **top 5 best technologies**, and case-study fields — while preserving manual fields (**Thumbnail**, **Screenshots**, **YouTube Video/Shorts**, **Status**, **Pin/Featured**, **Sort Order**).
   - **Ongoing Projects (`/admin/ongoing`)**: Progress tracking bars + one-click **Promote to Projects (Draft)** workflow.
   - **Profile (`/admin/profile`)**, **Skills (`/admin/skills`)**, **Experience (`/admin/experience`)**, **Education (`/admin/education`)**, **Services (`/admin/services`)**, **Service Requests (`/admin/requests`)**, and **Settings (`/admin/settings`)**.
 - **Unified Upload Modal + Integrated Media Library Picker**:
@@ -65,6 +66,7 @@ Portfolio/
 │   ├── education_service.py            # Education CRUD & sorting
 │   ├── email_service.py                # Gmail SMTP delivery, placeholder check & daily summary
 │   ├── experience_service.py           # Work experience CRUD & sorting
+│   ├── gemini_project_service.py       # GitHub repo analyzer & Gemini structured project auto-fill
 │   ├── google_sheets.py                # Thread-safe GoogleSheetsClient with values_batch_get support
 │   ├── image_service.py                # Cloudinary uploads, asset listing (next_cursor), replace, delete
 │   ├── ongoing_projects_service.py     # Ongoing projects CRUD & promote-to-draft workflow
@@ -96,7 +98,7 @@ Portfolio/
 │       └── admin.js                    # Admin fetch helpers, upload + media picker, image converter & touch zoom
 │
 └── tests/
-    └── test_cms.py                     # Automated pytest suite (19 integration & unit tests)
+    └── test_cms.py                     # Automated pytest suite (21 integration & unit tests)
 ```
 
 ---
@@ -132,6 +134,10 @@ CLOUDINARY_API_SECRET=<api-secret>
 
 MAIL_USER=your-gmail@gmail.com
 MAIL_PASS=<16-char-gmail-app-password>
+
+GEMINI_API_KEY=<google-ai-studio-gemini-api-key>
+GEMINI_MODEL=gemini-3.6-flash
+# Optional: GITHUB_TOKEN=<personal-access-token>
 ```
 
 ### 3. Run the App
@@ -165,6 +171,7 @@ Sign in to `/admin/settings` and click **Seed Empty Sheets** to ensure all 10 ta
 ### Protected Admin APIs (`/admin/api/*`, CSRF + Session Required)
 - CRUD & Reordering: `/admin/api/projects`, `/admin/api/skills`, `/admin/api/experience`, `/admin/api/education`, `/admin/api/services`, `/admin/api/ongoing`
 - Ongoing Promotion: `POST /admin/api/ongoing/<id>/promote`
+- Gemini AI Auto-Fill: `POST /admin/api/projects/ai-fill`, `POST /admin/api/gemini/test`
 - Uploads & Cloudinary Media Library:
   - `POST /admin/api/images/upload` & `POST /admin/api/files/upload`
   - `GET /admin/api/cloudinary/assets` *(supports `resource_type`, `max_results`, `image_cursor`, `raw_cursor`)*
@@ -190,7 +197,7 @@ Included [`render.yaml`](render.yaml) and [`Procfile`](Procfile) are preconfigur
 - **Start Command**: `gunicorn app:app --workers 1 --threads 4 --timeout 120 --bind 0.0.0.0:$PORT`
   *(1 worker + 4 threads keeps the in-memory CMS cache shared across requests so admin updates reflect immediately.)*
 - **Health Check Path**: `/api/health`
-- Set `FLASK_SECRET_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (or `ADMIN_PASSWORD_HASH`), `PROJECTS_SHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `CLOUDINARY_*`, `MAIL_*`, and `SESSION_COOKIE_SECURE=True` in Render Environment Variables.
+- Set `FLASK_SECRET_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (or `ADMIN_PASSWORD_HASH`), `PROJECTS_SHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `CLOUDINARY_*`, `MAIL_*`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.6-flash`, optional `GITHUB_TOKEN`, and `SESSION_COOKIE_SECURE=True` in Render Environment Variables.
 - Enable **Allow delivery of PDF and ZIP files** in **Cloudinary Console → Settings → Security** so uploaded Resume PDFs open cleanly.
 
 ---
@@ -200,7 +207,7 @@ Included [`render.yaml`](render.yaml) and [`Procfile`](Procfile) are preconfigur
 ```bash
 python -m pytest tests/test_cms.py -v
 ```
-Runs all **19 automated tests** covering public rendering, visitor tracking, contact emails, admin auth/CSRF/throttling, Sheets outage fallback, `values_batch_get` batch warming, Cloudinary uploads, 100+ cursor pagination, project case studies, and custom video embeds.
+Runs all **21 automated tests** covering public rendering, visitor tracking, contact emails, admin auth/CSRF/throttling, Sheets outage fallback, `values_batch_get` batch warming, Cloudinary uploads, 100+ cursor pagination, Gemini AI GitHub auto-fill & multi-model fallback, newest-first (`sort_order = 1`) auto-shifting, project case studies, and custom video embeds.
 
 ---
 

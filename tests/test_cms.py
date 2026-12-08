@@ -241,11 +241,14 @@ def _seed_sample_test_records(client, csrf: str) -> None:
         "email": "test@example.com",
         "resume_url": "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz12345/view",
     })
-    for pid, title, feat in [
-        ("1", "Alpha Vision", True),
-        ("2", "Beta Classifier", True),
-        ("5", "Epsilon Agent", True),
-    ]:
+    for idx, (pid, title, feat) in enumerate(
+        [
+            ("1", "Alpha Vision", True),
+            ("2", "Beta Classifier", True),
+            ("5", "Epsilon Agent", True),
+        ],
+        start=1,
+    ):
         client.post("/admin/api/projects", headers=headers, json={
             "id": pid,
             "title": title,
@@ -253,6 +256,7 @@ def _seed_sample_test_records(client, csrf: str) -> None:
             "category": "machine-learning",
             "status": "published",
             "featured": feat,
+            "sort_order": idx,
         })
     for idx in range(1, 4):
         client.post("/admin/api/skills", headers=headers, json={
@@ -1464,3 +1468,286 @@ def test_sheets_batch_loader_and_warm_cms_batch(app_ctx, monkeypatch):
     refresh_resp = client.post("/admin/api/cache/refresh", headers={"X-CSRF-Token": csrf}, json={})
     assert refresh_resp.status_code == 200
     assert refresh_resp.get_json()["status"] == "success"
+
+
+def test_gemini_ai_fill_project_workflow(app_ctx, monkeypatch):
+    import json as json_mod
+    import requests as req_mod
+
+    app, _ = app_ctx
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    app.extensions["gemini_project_service"]._configured_api_key = "test-gemini-key"
+    app.extensions["gemini_project_service"]._configured_model = "gemini-3.6-flash"
+
+    client = app.test_client()
+    _login_admin(client)
+    csrf = _extract_csrf(client.get("/admin/projects/new").get_data(as_text=True))
+
+    # Auth & validation checks
+    unauth = app.test_client().post("/admin/api/projects/ai-fill", json={"github_url": "https://github.com/ShubhamAIML/demo"})
+    assert unauth.status_code == 401
+
+    bad_url = client.post("/admin/api/projects/ai-fill", headers={"X-CSRF-Token": csrf}, json={"github_url": "https://gitlab.com/user/repo"})
+    assert bad_url.status_code == 400
+
+    class _FakeResp:
+        def __init__(self, status_code=200, json_data=None, text_data=""):
+            self.status_code = status_code
+            self._json = json_data
+            self.text = text_data if text_data else (json_mod.dumps(json_data) if json_data is not None else "")
+
+        def json(self):
+            return self._json
+
+    gemini_captured = {}
+
+    def _fake_get(url, headers=None, timeout=15):
+        if url == "https://generativelanguage.googleapis.com/v1beta/models":
+            return _FakeResp(200, {"models": [{"name": "models/gemini-3.8-flash"}]})
+        if url == "https://api.github.com/repos/ShubhamAIML/vision-rag":
+            return _FakeResp(
+                200,
+                {
+                    "full_name": "ShubhamAIML/vision-rag",
+                    "default_branch": "main",
+                    "description": "Multimodal RAG pipeline for PDFs and charts.",
+                    "homepage": "https://vision-rag.onrender.com",
+                    "topics": ["rag", "computer-vision", "llm"],
+                    "language": "Python",
+                    "stargazers_count": 18,
+                    "forks_count": 4,
+                    "license": {"name": "MIT License"},
+                },
+            )
+        if url == "https://api.github.com/repos/ShubhamAIML/vision-rag/languages":
+            return _FakeResp(200, {"Python": 42000, "JavaScript": 6000})
+        if url == "https://api.github.com/repos/ShubhamAIML/vision-rag/readme":
+            return _FakeResp(200, text_data="# VisionRAG\nMultimodal Retrieval-Augmented Generation built with Flask & Qdrant.")
+        if "git/trees/main" in url:
+            return _FakeResp(
+                200,
+                {
+                    "tree": [
+                        {"type": "blob", "path": "requirements.txt"},
+                        {"type": "blob", "path": "app.py"},
+                        {"type": "blob", "path": "README.md"},
+                    ]
+                },
+            )
+        if url.endswith("/requirements.txt"):
+            return _FakeResp(200, text_data="flask==3.0.3\ntorch>=2.2\nqdrant-client\n")
+        if url.endswith("/app.py"):
+            return _FakeResp(200, text_data="from flask import Flask\napp = Flask(__name__)\n")
+        return _FakeResp(404, {})
+
+    def _fake_post(url, headers=None, json=None, timeout=45):
+        gemini_captured["url"] = url
+        gemini_captured["headers"] = headers
+        gemini_captured["payload"] = json
+        structured = {
+            "title": "VisionRAG Multimodal Assistant",
+            "slug": "visionrag-multimodal-assistant",
+            "category": "generative-ai",
+            "categories": ["generative-ai", "computer-vision", "invalid-cat"],
+            "short_description": "Multimodal RAG assistant indexing chart-heavy PDFs with Qdrant vector retrieval and Flask APIs.",
+            "full_description": "VisionRAG extracts visual charts and text embeddings from technical PDFs for grounded QA.",
+            "technologies": ["Python", "Flask", "PyTorch", "Qdrant", "Docker", "Redis", "PostgreSQL", "flask"],
+            "live_url": "https://vision-rag.onrender.com",
+            "docs_url": "javascript:alert(1)",
+            "demo_url": "https://github.com/ShubhamAIML/vision-rag",
+            "image_alt": "VisionRAG Multimodal Assistant dashboard preview",
+            "problem_statement": "Standard text-only RAG pipelines miss charts and tables inside PDFs.",
+            "objective": "Index both OCR/text chunks and visual embeddings for unified retrieval.",
+            "contribution": "Designed and implemented the ingestion worker, vector index, and Flask frontend.",
+            "architecture_overview": "PDF parser -> Dual Encoder -> Qdrant -> Reranker -> Response Generator.",
+            "dataset_info": "Tested on technical financial and research PDFs.",
+            "algorithms_models": "Vision-Language Encoder + Dense Retrieval",
+            "evaluation_metrics": "",
+            "challenges": "Handling multi-column layouts cleanly.",
+            "solutions": "Used layout-aware region cropping before embedding.",
+            "key_learnings": "Hybrid retrieval significantly reduces hallucinations.",
+            "future_improvements": "Add streaming citations overlay.",
+        }
+        return _FakeResp(
+            200,
+            {"candidates": [{"content": {"parts": [{"text": json_mod.dumps(structured)}]}}]},
+        )
+
+    monkeypatch.setattr(req_mod, "get", _fake_get)
+    monkeypatch.setattr(req_mod, "post", _fake_post)
+
+    # Render checks on both Create and Edit project forms + Settings page
+    new_html = client.get("/admin/projects/new").get_data(as_text=True)
+    assert '<details class="collapsible-section ai-fill-card" id="aiFillCard">' in new_html
+    assert 'id="aiFillBtn"' in new_html
+    assert 'id="aiGithubUrl"' in new_html
+    assert "Manual fields stay untouched" in new_html
+
+    _seed_sample_test_records(client, csrf)
+    edit_html = client.get("/admin/projects/1/edit").get_data(as_text=True)
+    assert 'id="aiFillBtn"' in edit_html
+    assert 'id="inlineAiFillBtn"' not in edit_html
+
+    settings_html = client.get("/admin/settings").get_data(as_text=True)
+    assert 'id="testGeminiBtn"' in settings_html
+
+    test_gemini = client.post("/admin/api/gemini/test", headers={"X-CSRF-Token": csrf}, json={})
+    assert test_gemini.status_code == 200
+    assert "Connected to Gemini API" in test_gemini.get_json()["message"]
+
+    ai_resp = client.post(
+        "/admin/api/projects/ai-fill",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "github_url": "https://github.com/ShubhamAIML/vision-rag.git",
+            "extra_notes": "Highlight Qdrant vector search",
+        },
+    )
+    assert ai_resp.status_code == 200
+    body = ai_resp.get_json()
+    assert body["status"] == "success"
+    assert body["meta"]["repo_full_name"] == "ShubhamAIML/vision-rag"
+    assert body["meta"]["files_inspected"] == 3
+    assert gemini_captured["headers"]["x-goog-api-key"] == "test-gemini-key"
+    assert "Highlight Qdrant vector search" in gemini_captured["payload"]["contents"][0]["parts"][0]["text"]
+
+    fields = body["fields"]
+    assert fields["title"] == "VisionRAG Multimodal Assistant"
+    assert fields["category"] == "generative-ai"
+    assert fields["categories"] == ["generative-ai", "computer-vision"]
+    assert fields["technologies"] == ["Python", "Flask", "PyTorch", "Qdrant", "Docker"]
+    assert len(fields["technologies"]) <= 5
+    assert fields["github_url"] == "https://github.com/ShubhamAIML/vision-rag"
+    assert fields["live_url"] == "https://vision-rag.onrender.com"
+    assert fields["docs_url"] == ""
+    assert fields["demo_url"] == ""
+    assert "thumbnail_url" not in fields
+    assert "screenshots" not in fields
+    assert "video_url" not in fields
+    assert "shorts_url" not in fields
+
+    # Missing GEMINI_API_KEY error behavior
+    app.extensions["gemini_project_service"]._configured_api_key = ""
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    missing_key_resp = client.post(
+        "/admin/api/projects/ai-fill",
+        headers={"X-CSRF-Token": csrf},
+        json={"github_url": "https://github.com/ShubhamAIML/vision-rag"},
+    )
+    assert missing_key_resp.status_code == 400
+    assert "GEMINI_API_KEY" in missing_key_resp.get_json()["message"]
+
+    # Automatic fallback cascade on ReadTimeout and 503
+    app.extensions["gemini_project_service"]._configured_api_key = "test-gemini-key"
+    app.extensions["gemini_project_service"]._configured_model = "gemini-3.6-flash"
+    post_calls = []
+
+    def _fake_post_cascade(url, headers=None, json=None, timeout=20):
+        post_calls.append(url)
+        if "gemini-3.6-flash:" in url:
+            raise req_mod.ReadTimeout("Simulated 3.6 timeout")
+        if "gemini-3-flash-preview:" in url:
+            return _FakeResp(503, {"error": {"code": 503, "message": "High demand"}})
+        return _fake_post(url, headers=headers, json=json, timeout=timeout)
+
+    monkeypatch.setattr(req_mod, "post", _fake_post_cascade)
+    cascade_resp = client.post(
+        "/admin/api/projects/ai-fill",
+        headers={"X-CSRF-Token": csrf},
+        json={"github_url": "https://github.com/ShubhamAIML/vision-rag"},
+    )
+    assert cascade_resp.status_code == 200
+    cascade_data = cascade_resp.get_json()
+    assert cascade_data["meta"]["model_used"] == "gemini-3.5-flash-lite"
+    assert cascade_data["meta"]["fallback_used"] is True
+    assert cascade_data["meta"]["attempted_models"] == [
+        "gemini-3.6-flash",
+        "gemini-3-flash-preview",
+        "gemini-3.5-flash-lite",
+    ]
+
+
+def test_new_project_defaults_to_first_order_and_shifts_existing(app_ctx):
+    app, _ = app_ctx
+    client = app.test_client()
+    _login_admin(client)
+    csrf = _extract_csrf(client.get("/admin/projects/new").get_data(as_text=True))
+
+    # Create project A (defaults to sort_order=1)
+    r1 = client.post(
+        "/admin/api/projects",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "title": "First Added Project",
+            "short_description": "First summary.",
+            "category": "machine-learning",
+            "status": "published",
+        },
+    )
+    assert r1.status_code == 201
+    p1 = r1.get_json()["project"]
+    assert p1["sort_order"] == 1
+
+    # Create project B (defaults to sort_order=1, pushing A to 2)
+    r2 = client.post(
+        "/admin/api/projects",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "title": "Second Added Project",
+            "short_description": "Second summary.",
+            "category": "machine-learning",
+            "status": "published",
+        },
+    )
+    assert r2.status_code == 201
+    p2 = r2.get_json()["project"]
+    assert p2["sort_order"] == 1
+
+    # Create project C with explicit sort_order=1 (like /admin/projects/new form default), pushing B -> 2 and A -> 3
+    r3 = client.post(
+        "/admin/api/projects",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "title": "Third Added Project",
+            "short_description": "Third summary.",
+            "category": "machine-learning",
+            "status": "published",
+            "sort_order": 1,
+        },
+    )
+    assert r3.status_code == 201
+    public_projects = client.get("/api/projects").get_json()["projects"]
+    assert [(p["title"], p["sort_order"]) for p in public_projects] == [
+        ("Third Added Project", 1),
+        ("Second Added Project", 2),
+        ("First Added Project", 3),
+    ]
+
+    # Manual override: insert project D at custom sort_order=5 (no collision -> stays 5)
+    r4 = client.post(
+        "/admin/api/projects",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "title": "Manual Order Project",
+            "short_description": "Custom order.",
+            "category": "web-app",
+            "status": "published",
+            "sort_order": 5,
+        },
+    )
+    assert r4.status_code == 201
+    assert r4.get_json()["project"]["sort_order"] == 5
+
+    # Manual reorder / edit still works as before
+    reorder_resp = client.post(
+        "/admin/api/projects/reorder",
+        headers={"X-CSRF-Token": csrf},
+        json={"ordered_ids": [p1["id"], p2["id"], r3.get_json()["project"]["id"], r4.get_json()["project"]["id"]]},
+    )
+    assert reorder_resp.status_code == 200
+    reordered = client.get("/api/projects").get_json()["projects"]
+    assert reordered[0]["title"] == "First Added Project"
+
+    # New project HTML form defaults projSortOrder input to value="1"
+    new_form_html = client.get("/admin/projects/new").get_data(as_text=True)
+    assert 'id="projSortOrder" class="form-input" value="1"' in new_form_html

@@ -25,6 +25,7 @@ from services.auth_service import (
     verify_csrf_token,
 )
 from services.email_service import EmailService
+from services.gemini_project_service import GeminiServiceError
 from services.google_sheets import SheetsServiceError
 
 logger = logging.getLogger(__name__)
@@ -248,7 +249,7 @@ def project_new_page():
             "status": "draft",
             "featured": False,
             "pinned": False,
-            "sort_order": 100,
+            "sort_order": 1,
             "problem_statement": "",
             "objective": "",
             "contribution": "",
@@ -264,6 +265,8 @@ def project_new_page():
         categories=PROJECT_CATEGORIES,
         sheets_configured=current_app.extensions["sheets_client"].is_cms_configured(),
         has_external_storage=current_app.extensions["image_service"].has_external_storage,
+        has_gemini_ai=current_app.extensions["gemini_project_service"].is_configured,
+        gemini_model=current_app.extensions["gemini_project_service"].model,
     )
 
 
@@ -282,6 +285,8 @@ def project_edit_page(project_id: str):
         categories=PROJECT_CATEGORIES,
         sheets_configured=current_app.extensions["sheets_client"].is_cms_configured(),
         has_external_storage=current_app.extensions["image_service"].has_external_storage,
+        has_gemini_ai=current_app.extensions["gemini_project_service"].is_configured,
+        gemini_model=current_app.extensions["gemini_project_service"].model,
     )
 
 
@@ -443,6 +448,8 @@ def settings_page():
         admin_email=ext["auth_service"].admin_email,
         has_external_storage=ext["image_service"].has_external_storage,
         cloudinary_cloud_name=ext["image_service"].cloud_name,
+        has_gemini_ai=ext["gemini_project_service"].is_configured,
+        gemini_model=ext["gemini_project_service"].model,
         email_configured=email_ok,
         email_status_msg=email_status_msg,
     )
@@ -585,6 +592,42 @@ def api_sync_projects_sheet():
         )
     except (ValueError, SheetsServiceError) as exc:
         return _json_error(str(exc), 503 if isinstance(exc, SheetsServiceError) else 400)
+
+
+@admin_bp.route("/api/projects/ai-fill", methods=["POST"])
+@api_admin_required
+@csrf_protected
+def api_ai_fill_project():
+    payload = request.get_json(silent=True) or {}
+    github_url = str(payload.get("github_url", "")).strip()
+    extra_notes = str(payload.get("extra_notes", "")).strip()
+    try:
+        result = current_app.extensions["gemini_project_service"].analyze_github_repo(
+            github_url=github_url,
+            extra_notes=extra_notes,
+        )
+        meta = result.get("meta") or {}
+        return jsonify(
+            {
+                "status": "success",
+                "message": f"Analyzed {meta.get('repo_full_name', 'repository')} ({meta.get('files_inspected', 0)} files) with Gemini AI!",
+                **result,
+            }
+        )
+    except ValueError as exc:
+        return _json_error(str(exc), 400)
+    except GeminiServiceError as exc:
+        return _json_error(str(exc), exc.status_code)
+
+
+@admin_bp.route("/api/gemini/test", methods=["POST"])
+@api_admin_required
+@csrf_protected
+def api_test_gemini():
+    ok, msg = current_app.extensions["gemini_project_service"].test_connection()
+    if not ok:
+        return _json_error(msg, 400)
+    return jsonify({"status": "success", "message": msg})
 
 
 # Profile API
