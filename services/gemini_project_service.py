@@ -183,12 +183,12 @@ class GeminiProjectService:
         api_key: str = "",
         model: str = "gemini-3.6-flash",
         github_token: str = "",
-        timeout_seconds: int = 20,
+        timeout_seconds: int = 14,
     ):
         self._configured_api_key = (api_key or "").strip()
         self._configured_model = (model or "gemini-3.6-flash").strip() or "gemini-3.6-flash"
         self._configured_github_token = (github_token or "").strip()
-        self.timeout_seconds = max(8, int(timeout_seconds or 20))
+        self.timeout_seconds = max(8, int(timeout_seconds or 14))
 
     @property
     def api_key(self) -> str:
@@ -386,7 +386,12 @@ class GeminiProjectService:
         if repo_resp.status_code >= 400:
             raise GeminiServiceError(f"GitHub returned HTTP {repo_resp.status_code}.", status_code=502)
 
-        meta = repo_resp.json() or {}
+        try:
+            meta = repo_resp.json() or {}
+        except ValueError as exc:
+            raise GeminiServiceError("GitHub returned a non-JSON response. Please try again.", status_code=502) from exc
+        if not isinstance(meta, dict):
+            meta = {}
         default_branch = branch_hint or str(meta.get("default_branch") or "main")
 
         # Languages breakdown
@@ -395,11 +400,13 @@ class GeminiProjectService:
             lang_resp = requests.get(
                 f"{GITHUB_API_BASE}/repos/{owner}/{repo}/languages",
                 headers=headers,
-                timeout=min(12, self.timeout_seconds),
+                timeout=8,
             )
-            if lang_resp.status_code == 200 and isinstance(lang_resp.json(), dict):
-                languages = lang_resp.json()
-        except requests.RequestException:
+            if lang_resp.status_code == 200:
+                parsed_langs = lang_resp.json()
+                if isinstance(parsed_langs, dict):
+                    languages = parsed_langs
+        except (requests.RequestException, ValueError, TypeError):
             pass
 
         # README via GitHub raw accept header
@@ -408,7 +415,7 @@ class GeminiProjectService:
             readme_resp = requests.get(
                 f"{GITHUB_API_BASE}/repos/{owner}/{repo}/readme",
                 headers=self._github_headers(accept="application/vnd.github.raw+json"),
-                timeout=min(12, self.timeout_seconds),
+                timeout=8,
             )
             if readme_resp.status_code == 200 and readme_resp.text:
                 readme_text = readme_resp.text[:16000]
@@ -421,18 +428,21 @@ class GeminiProjectService:
             tree_resp = requests.get(
                 f"{GITHUB_API_BASE}/repos/{owner}/{repo}/git/trees/{default_branch}?recursive=1",
                 headers=headers,
-                timeout=min(15, self.timeout_seconds),
+                timeout=8,
             )
             if tree_resp.status_code == 200:
-                tree_items = list((tree_resp.json() or {}).get("tree") or [])
-        except requests.RequestException:
+                parsed_tree = tree_resp.json() or {}
+                if isinstance(parsed_tree, dict):
+                    tree_items = list(parsed_tree.get("tree") or [])
+        except (requests.RequestException, ValueError, TypeError):
             pass
 
         interesting_paths = self._select_interesting_files(tree_items, has_readme=bool(readme_text))
         file_snippets: Dict[str, str] = {}
         total_snippet_chars = 0
+        raw_deadline = time.monotonic() + 12.0
         for path in interesting_paths:
-            if total_snippet_chars >= 20000:
+            if total_snippet_chars >= 20000 or time.monotonic() >= raw_deadline:
                 break
             content = self._fetch_raw_text(owner, repo, default_branch, path, max_chars=3500)
             if content:
@@ -576,7 +586,7 @@ KEY DEPENDENCY & CODE FILES:
             "generationConfig": base_generation_config,
         }
 
-        deadline = time.monotonic() + 85.0
+        deadline = time.monotonic() + 55.0
         attempted: List[str] = []
         errors: List[str] = []
         last_status = 502
@@ -622,7 +632,16 @@ KEY DEPENDENCY & CODE FILES:
                 logger.warning("Gemini model '%s' returned HTTP %s, trying next fallback.", model_name, resp.status_code)
                 continue
 
-            data = resp.json() or {}
+            try:
+                data = resp.json() or {}
+            except ValueError as exc:
+                errors.append(f"{model_name}: non-JSON API response ({exc})")
+                logger.warning("Gemini model '%s' returned non-JSON HTTP %s body.", model_name, resp.status_code)
+                continue
+            if not isinstance(data, dict):
+                errors.append(f"{model_name}: unexpected response format")
+                continue
+
             text_parts: List[str] = []
             for cand in data.get("candidates") or []:
                 content = cand.get("content") or {}

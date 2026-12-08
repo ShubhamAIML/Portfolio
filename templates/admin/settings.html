@@ -157,12 +157,15 @@
 
         <div class="panel-card">
             <div class="panel-header">
-                <div class="panel-title">Email Delivery (Gmail SMTP)</div>
+                <div class="panel-title">Email Delivery (SMTP / HTTPS)</div>
                 <span class="badge {{ 'badge-connected' if email_configured else 'badge-error' }}">
                     {{ 'Configured' if email_configured else 'Not Configured' }}
                 </span>
             </div>
-            <p class="form-help" style="margin-bottom: 12px;">{{ email_status_msg }}</p>
+            <p class="form-help" style="margin-bottom: 12px;">
+                {{ email_status_msg }}<br>
+                <span>For <strong>Render Free Tier</strong> (which blocks outbound SMTP ports 25/465/587), set <code>EMAIL_WEBHOOK_URL</code> or <code>RESEND_API_KEY</code> so emails send over HTTPS port 443.</span>
+            </p>
             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                 <input type="email" id="testEmailRecipient" class="form-input" style="flex:1; min-width:190px;" value="{{ admin_email }}" placeholder="Recipient email">
                 <button type="button" class="btn btn-secondary btn-sm" id="testEmailBtn">

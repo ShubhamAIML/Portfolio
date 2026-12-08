@@ -155,7 +155,10 @@ MAIL_USE_TLS=True
 MAIL_USER=your-gmail@gmail.com
 MAIL_PASS=your-16-char-gmail-app-password
 ```
-- Generate a Gmail **App Password** (spaces are automatically stripped if pasted in `xxxx xxxx xxxx xxxx` format).
+- Generate a Gmail **App Password** for local/paid-server SMTP (`MAIL_TIMEOUT=8` prevents hanging).
+- **Important for Render Free Tier:** Render blocks outbound SMTP ports `25/465/587` on free web services. Service requests still save to Google Sheets automatically, and to send real emails over **HTTPS port 443** set either:
+  - `EMAIL_WEBHOOK_URL` (+ optional `EMAIL_WEBHOOK_SECRET`) pointing to a Google Apps Script Web App connected to your Gmail, OR
+  - `RESEND_API_KEY` (+ optional `RESEND_FROM_EMAIL`).
 - Test delivery anytime from `/admin/settings` -> **Send Test Email**.
 - `GET /send-daily-summary` emails today's visitor and contact inquiry counts to `MAIL_USER` (suitable for cron/uptime ping).
 

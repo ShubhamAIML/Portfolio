@@ -1751,3 +1751,87 @@ def test_new_project_defaults_to_first_order_and_shifts_existing(app_ctx):
     # New project HTML form defaults projSortOrder input to value="1"
     new_form_html = client.get("/admin/projects/new").get_data(as_text=True)
     assert 'id="projSortOrder" class="form-input" value="1"' in new_form_html
+
+
+def test_ai_fill_never_returns_html_500_and_contact_saves_when_smtp_times_out(app_ctx, monkeypatch):
+    import requests as req_mod
+    import smtplib
+
+    app, fake_sheets = app_ctx
+    client = app.test_client()
+    _login_admin(client)
+    csrf = _extract_csrf(client.get("/admin/projects/new").get_data(as_text=True))
+
+    # Unexpected runtime exception inside GeminiProjectService returns JSON error (not HTML 500)
+    monkeypatch.setattr(
+        app.extensions["gemini_project_service"],
+        "analyze_github_repo",
+        lambda **kwargs: (_ for _ in ()).throw(RuntimeError("Simulated unexpected bug")),
+    )
+    err_resp = client.post(
+        "/admin/api/projects/ai-fill",
+        headers={"X-CSRF-Token": csrf},
+        json={"github_url": "https://github.com/ShubhamAIML/Portfolio"},
+    )
+    assert err_resp.status_code == 502
+    assert err_resp.get_json()["status"] == "error"
+    assert "AI analysis failed" in err_resp.get_json()["message"]
+
+    # When SMTP times out (like Render Free Tier blocking port 587), /contact STILL saves Service Request to Google Sheets
+    app.config["TESTING"] = False
+    app.config["MAIL_SUPPRESS_SEND"] = False
+    app.config["MAIL_USERNAME"] = "skshivam771@gmail.com"
+    app.config["MAIL_PASSWORD"] = "abcdefghijklmnop"
+
+    class _TimeoutSMTP:
+        def __init__(self, *args, **kwargs):
+            raise TimeoutError("SMTP port 587 blocked")
+
+    monkeypatch.setattr(smtplib, "SMTP", _TimeoutSMTP)
+    contact_resp = client.post(
+        "/contact",
+        data={
+            "name": "Render Visitor",
+            "email": "visitor@example.com",
+            "service": "AI Consulting",
+            "mobileNumber": "+919999999999",
+            "message": "Interested in a custom ML app.",
+        },
+    )
+    assert contact_resp.status_code == 200
+    c_data = contact_resp.get_json()
+    assert c_data["status"] == "success"
+    assert c_data["sheet_saved"] is True
+    assert c_data["email_sent"] is False
+    assert any("Render Visitor" in row for row in fake_sheets.worksheets["Contacts"].rows)
+
+    # HTTPS Email Webhook transport works without SMTP
+    webhook_calls = []
+
+    class _OkWebhookResp:
+        status_code = 200
+        text = "ok"
+
+    def _fake_webhook_post(url, json=None, headers=None, timeout=12):
+        webhook_calls.append((url, json))
+        return _OkWebhookResp()
+
+    monkeypatch.setattr(req_mod, "post", _fake_webhook_post)
+    app.config["EMAIL_WEBHOOK_URL"] = "https://script.google.com/macros/s/demo-hook/exec"
+    app.config["EMAIL_WEBHOOK_SECRET"] = "top-secret"
+    hook_resp = client.post(
+        "/contact",
+        data={
+            "name": "Webhook Visitor",
+            "email": "hook@example.com",
+            "service": "Web App",
+            "mobileNumber": "+918888888888",
+            "message": "Testing HTTPS email delivery.",
+        },
+    )
+    assert hook_resp.status_code == 200
+    h_data = hook_resp.get_json()
+    assert h_data["sheet_saved"] is True
+    assert h_data["email_sent"] is True
+    assert len(webhook_calls) == 2
+    assert webhook_calls[0][1]["secret"] == "top-secret"

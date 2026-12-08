@@ -331,15 +331,23 @@ def contact():
     ip = request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or (request.remote_addr or "")
     city, country = _get_geo_info(ip)
 
-    email_ok, email_msg = EmailService.send_contact_notifications(
-        name=name,
-        email=email,
-        service=service,
-        mobile=mobile_number,
-        message=message,
-        city=city,
-        country=country,
-    )
+    email_ok = False
+    email_msg = ""
+    try:
+        email_ok, email_msg = EmailService.send_contact_notifications(
+            name=name,
+            email=email,
+            service=service,
+            mobile=mobile_number,
+            message=message,
+            city=city,
+            country=country,
+        )
+    except Exception as exc:
+        logger.warning("Contact notification raised unexpected error: %s", exc)
+        email_ok = False
+        email_msg = str(exc)
+
     sheet_ok, sheet_err = _save_contact_to_sheet(
         name=name,
         email=email,
@@ -366,7 +374,7 @@ def contact():
     return jsonify(
         {
             "status": "success",
-            "message": "Form data saved and emails sent." if (sheet_ok and email_ok) else "Inquiry received.",
+            "message": "Form data saved and emails sent." if (sheet_ok and email_ok) else "Inquiry received and saved.",
             "sheet_saved": sheet_ok,
             "email_sent": email_ok,
             "data": {
@@ -409,9 +417,6 @@ def send_daily_summary():
         if not configured and not current_app.config.get("MAIL_SUPPRESS_SEND"):
             return reason, 503
 
-        mail = current_app.extensions.get("mail")
-        if mail is None:
-            return "Mail extension is not initialized.", 503
         body = f"""
 📊 Daily Summary - {today}
 
@@ -420,12 +425,14 @@ def send_daily_summary():
 
 Open your Admin Dashboard or Google Sheet for details.
 """
-        msg = Message(
+        recipient = str(current_app.config.get("MAIL_USERNAME") or current_app.config.get("ADMIN_EMAIL") or "").strip()
+        ok, send_err = EmailService.send_single_email(
             subject=f"📈 Daily Summary - {today}",
-            recipients=[current_app.config["MAIL_USERNAME"]],
+            recipients=[recipient],
             body=body,
         )
-        mail.send(msg)
+        if not ok:
+            return f"Error sending summary: {send_err}", 502
         return "Summary email sent."
     except Exception as exc:
         return f"Error sending summary: {exc}", 500

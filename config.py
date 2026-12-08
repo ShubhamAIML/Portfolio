@@ -93,16 +93,22 @@ class Config:
     SHEETS_TIMEOUT_SECONDS = int(os.environ.get("SHEETS_TIMEOUT_SECONDS", "15"))
     PUBLIC_SNAPSHOT_PATH = os.path.join(INSTANCE_DIR, "public_cache.json")
 
-    # Mail Configuration
+    # Mail Configuration (SMTP locally + optional HTTPS API/Webhook for Render Free Tier)
     MAIL_SERVER = os.environ.get("MAIL_SERVER", "smtp.gmail.com")
     MAIL_PORT = int(os.environ.get("MAIL_PORT", "587"))
     MAIL_USE_TLS = _env_bool("MAIL_USE_TLS", True)
+    MAIL_USE_SSL = _env_bool("MAIL_USE_SSL", False)
+    MAIL_TIMEOUT = int(os.environ.get("MAIL_TIMEOUT", "8"))
     MAIL_USERNAME = os.environ.get("MAIL_USER", "").strip()
     _raw_mail_pass = os.environ.get("MAIL_PASS", "").strip()
     if "gmail.com" in MAIL_SERVER.lower() and len(_raw_mail_pass.replace(" ", "")) == 16 and " " in _raw_mail_pass:
         _raw_mail_pass = _raw_mail_pass.replace(" ", "")
     MAIL_PASSWORD = _raw_mail_pass
     MAIL_DEFAULT_SENDER = ("Shubham Kumar", MAIL_USERNAME)
+    EMAIL_WEBHOOK_URL = os.environ.get("EMAIL_WEBHOOK_URL", "").strip()
+    EMAIL_WEBHOOK_SECRET = os.environ.get("EMAIL_WEBHOOK_SECRET", "").strip()
+    RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "").strip()
+    RESEND_FROM_EMAIL = os.environ.get("RESEND_FROM_EMAIL", "").strip()
 
     # Optional External Image Upload (Cloudinary)
     CLOUDINARY_CLOUD_NAME = os.environ.get("CLOUDINARY_CLOUD_NAME", "").strip()

@@ -44,6 +44,14 @@ def _json_error(message: str, status: int = 400):
     return jsonify({"status": "error", "message": message}), status
 
 
+@admin_bp.app_errorhandler(500)
+def handle_admin_api_500(error):
+    if request.path.startswith("/admin/api/"):
+        logger.exception("Unhandled error in admin API (%s): %s", request.path, error)
+        return _json_error("An unexpected server error occurred. Please check server logs and try again.", 500)
+    return ("Internal Server Error", 500)
+
+
 # ---------- AUTH ROUTES ----------
 
 @admin_bp.route("", methods=["GET", "POST"])
@@ -618,6 +626,9 @@ def api_ai_fill_project():
         return _json_error(str(exc), 400)
     except GeminiServiceError as exc:
         return _json_error(str(exc), exc.status_code)
+    except Exception as exc:
+        logger.exception("Unexpected error during Gemini AI project fill: %s", exc)
+        return _json_error(f"AI analysis failed unexpectedly: {exc}", 502)
 
 
 @admin_bp.route("/api/gemini/test", methods=["POST"])
