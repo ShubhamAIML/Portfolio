@@ -10,7 +10,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
-import requests
+import requests  # pyrefly: ignore[untyped-import]
 
 from models.schemas import PROJECT_CATEGORIES, is_safe_url, normalize_category_slug, slugify
 
@@ -188,7 +188,7 @@ class GeminiProjectService:
         self._configured_api_key = (api_key or "").strip()
         self._configured_model = (model or "gemini-3.6-flash").strip() or "gemini-3.6-flash"
         self._configured_github_token = (github_token or "").strip()
-        self.timeout_seconds = max(8, int(timeout_seconds or 14))
+        self.timeout_seconds = max(8, timeout_seconds or 14)
 
     @property
     def api_key(self) -> str:

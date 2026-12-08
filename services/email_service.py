@@ -10,7 +10,7 @@ import socket
 import time
 from typing import Iterable, List, Tuple
 
-import requests
+import requests  # pyrefly: ignore[untyped-import]
 from flask import current_app
 from flask_mail import Message, sanitize_address, sanitize_addresses
 
@@ -279,12 +279,12 @@ class EmailService:
         admin_recipient = user or str(current_app.config.get("ADMIN_EMAIL") or "").strip()
         sender_name = cls._sender_name()
 
-        clean_name = " ".join(str(name or "").split())
-        clean_email = str(email or "").strip()
-        clean_service = " ".join(str(service or "").split()) or "General Inquiry"
-        clean_mobile = " ".join(str(mobile or "").split()) or "Not Provided"
-        clean_message = str(message or "").strip()
-        location_text = ", ".join(part for part in (str(city or "").strip(), str(country or "").strip()) if part and part != "-") or "Not Available"
+        clean_name = " ".join((name or "").split())
+        clean_email = (email or "").strip()
+        clean_service = " ".join((service or "").split()) or "General Inquiry"
+        clean_mobile = " ".join((mobile or "").split()) or "Not Provided"
+        clean_message = (message or "").strip()
+        location_text = ", ".join(part for part in ((city or "").strip(), (country or "").strip()) if part and part != "-") or "Not Available"
 
         safe_sender = html.escape(sender_name)
         safe_name = html.escape(clean_name)

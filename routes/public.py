@@ -8,8 +8,7 @@ import re
 import threading
 from typing import Any, cast
 from flask import Blueprint, current_app, jsonify, render_template, request, session
-from flask_mail import Message
-import requests
+import requests  # pyrefly: ignore[untyped-import]
 
 from models.schemas import CONTACTS_HEADERS, PROJECT_CATEGORIES, VISITORS_HEADERS, parse_project_video
 from services.email_service import EmailService
@@ -252,7 +251,7 @@ def project_detail(slug_or_id: str):
 
             target_slug = slugify(slug_or_id)
             snap_match = next(
-                (p for p in snapshot_projects if p.get("slug") == target_slug or str(p.get("id")) == str(slug_or_id)),
+                (p for p in snapshot_projects if p.get("slug") == target_slug or str(p.get("id")) == slug_or_id),
                 None,
             )
             if snap_match is not None:

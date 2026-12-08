@@ -1476,7 +1476,7 @@ def test_sheets_batch_loader_and_warm_cms_batch(app_ctx, monkeypatch):
 
 def test_gemini_ai_fill_project_workflow(app_ctx, monkeypatch):
     import json as json_mod
-    import requests as req_mod
+    import requests as req_mod  # pyrefly: ignore[untyped-import]
 
     app, _ = app_ctx
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
@@ -1758,7 +1758,7 @@ def test_new_project_defaults_to_first_order_and_shifts_existing(app_ctx):
 
 
 def test_ai_fill_never_returns_html_500_and_contact_saves_when_smtp_times_out(app_ctx, monkeypatch):
-    import requests as req_mod
+    import requests as req_mod  # pyrefly: ignore[untyped-import]
     import smtplib
 
     app, fake_sheets = app_ctx
@@ -1818,7 +1818,14 @@ def test_ai_fill_never_returns_html_500_and_contact_saves_when_smtp_times_out(ap
 
     def _fake_webhook_post(url, data=None, json=None, headers=None, timeout=12):
         import json as json_mod
-        parsed_body = json if json is not None else json_mod.loads(data.decode("utf-8") if isinstance(data, (bytes, bytearray)) else data)
+        if json is not None:
+            parsed_body = json
+        elif isinstance(data, (bytes, bytearray)):
+            parsed_body = json_mod.loads(data.decode("utf-8"))
+        elif isinstance(data, str):
+            parsed_body = json_mod.loads(data)
+        else:
+            parsed_body = {}
         webhook_calls.append((url, parsed_body, headers))
         return _OkWebhookResp()
 
