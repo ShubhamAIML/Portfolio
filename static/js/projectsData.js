@@ -68,9 +68,9 @@ function createProjectCard(project) {
     const detailsButtonHTML = `<a href="${escapeHtml(detailUrl)}" class="details-link">Details <i class="fas fa-arrow-right"></i></a>`;
 
     return `
-    <div class="project-card" data-category="${categoriesAttr}" data-detail-url="${escapeHtml(detailUrl)}" data-aos="fade-up" data-aos-duration="1000">
+    <div class="project-card" data-category="${categoriesAttr}" data-detail-url="${escapeHtml(detailUrl)}">
         <a href="${escapeHtml(detailUrl)}" class="project-image" aria-label="View ${title} details">
-            <img src="${escapeHtml(imageUrl)}" alt="${imageAlt}" class="project-img" loading="lazy">
+            <img src="${escapeHtml(imageUrl)}" alt="${imageAlt}" class="project-img" loading="lazy" decoding="async">
             ${videoChipHTML}
         </a>
         <div class="project-info">

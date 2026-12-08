@@ -1869,3 +1869,36 @@ def test_ai_fill_never_returns_html_500_and_contact_saves_when_smtp_times_out(ap
     proj_form_html = client.get("/admin/projects/new").get_data(as_text=True)
     assert 'id="screenshotsOrganizer"' in proj_form_html
     assert "renderScreenshotsOrganizer" in proj_form_html
+
+
+def test_ssr_instant_projects_gzip_and_no_navigation_delay(app_ctx):
+    app, _ = app_ctx
+    client = app.test_client()
+    _login_admin(client)
+    csrf = _extract_csrf(client.get("/admin/dashboard").get_data(as_text=True))
+    _seed_sample_test_records(client, csrf)
+
+    # /projects and / render project cards directly in SSR HTML when cache is warm (no skeleton waterfall)
+    projects_resp = client.get("/projects")
+    assert projects_resp.status_code == 200
+    projects_html = projects_resp.get_data(as_text=True)
+    assert 'data-ssr-projects="true"' in projects_html
+    assert "Alpha Vision" in projects_html
+    assert "Beta Classifier" in projects_html
+    assert "pub-skeleton-card" not in projects_html
+    assert 'particles.min.js" defer>' in projects_html
+
+    home_html = client.get("/").get_data(as_text=True)
+    assert 'data-ssr-projects="true"' in home_html
+    assert "Alpha Vision" in home_html
+    home_proj_block = home_html.split('id="main-projects-grid"', 1)[1].split('id="ongoing-projects"', 1)[0]
+    assert "pub-skeleton-card" not in home_proj_block
+
+    # Gzip compression works when client sends Accept-Encoding: gzip
+    gz_resp = client.get("/static/css/styles.css?v=1", headers={"Accept-Encoding": "gzip"})
+    assert gz_resp.status_code == 200
+    assert gz_resp.headers.get("Content-Encoding") == "gzip"
+    assert "immutable" in (gz_resp.headers.get("Cache-Control") or "")
+
+    # Verify artificial 300ms transition delay & bfcache reload were removed
+    assert "window.location.reload()" not in open(os.path.join(app.static_folder, "js", "scripts.js"), encoding="utf-8").read()

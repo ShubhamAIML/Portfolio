@@ -1,0 +1,31 @@
+{% macro render_project_card(project, eager=false) %}
+{% set categories_list = project.categories if project.categories else [project.category or 'machine-learning'] %}
+{% set detail_url = '/projects/' + (project.slug or project.id or '') %}
+{% set thumb_url = project.thumbnail_url or empty_image_url %}
+<div class="project-card" data-category="{{ categories_list | join(' ') }}" data-detail-url="{{ detail_url }}">
+    <a href="{{ detail_url }}" class="project-image" aria-label="View {{ project.title }} details">
+        <img src="{{ thumb_url }}" alt="{{ project.image_alt or project.title }}" class="project-img" loading="{{ 'eager' if eager else 'lazy' }}"{% if eager %} fetchpriority="high"{% endif %} decoding="async">
+        {% if project.video_url or project.shorts_url %}
+        <span class="project-video-chip"><i class="fas fa-circle-play"></i> {{ 'Shorts' if (project.shorts_url and not project.video_url) else 'Video Demo' }}</span>
+        {% endif %}
+    </a>
+    <div class="project-info">
+        <h3><a href="{{ detail_url }}" class="project-title-link">{{ project.title }}</a></h3>
+        <p>{{ project.short_description }}</p>
+        <div class="project-tags">
+            {% for tech in (project.technologies or []) %}
+            <span class="project-tag"><i class="fas fa-code"></i> {{ tech }}</span>
+            {% endfor %}
+        </div>
+        <div class="project-links">
+            {% if project.live_url %}
+            <a href="{{ project.live_url }}" target="_blank" rel="noopener noreferrer" class="live-link"><span class="live-dot"></span> Live</a>
+            {% endif %}
+            {% if project.github_url %}
+            <a href="{{ project.github_url }}" target="_blank" rel="noopener noreferrer" class="github-link"><i class="fab fa-github"></i> GitHub</a>
+            {% endif %}
+            <a href="{{ detail_url }}" class="details-link">Details <i class="fas fa-arrow-right"></i></a>
+        </div>
+    </div>
+</div>
+{% endmacro %}

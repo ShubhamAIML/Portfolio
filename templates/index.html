@@ -12,6 +12,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="{{ settings.site_description }}">
     <title>{{ settings.site_title or (profile.full_name + ' - AI/ML Portfolio') }}</title>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="dns-prefetch" href="https://res.cloudinary.com">
     <!-- Font Awesome for icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <!-- Google Fonts -->
@@ -20,13 +24,12 @@
         rel="stylesheet">
     <!-- AOS Animation Library -->
     <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
-    <!-- Particles.js for background effects -->
-    <script src="https://cdn.jsdelivr.net/particles.js/2.0.0/particles.min.js"></script>
     <!-- External CSS -->
     <link rel="stylesheet" href="{{ asset_url('css/styles.css') }}">
 </head>
 
 <body data-needs-hydration="{{ 'true' if needs_hydration else 'false' }}">
+    {% from "_project_card.html" import render_project_card %}
     <!-- Particles Background -->
     <div id="particles-js"></div>
 
@@ -232,11 +235,21 @@
                 <h2>My <span>Projects</span></h2>
                 <p>Explore some of my recent work in AI/ML development and implementation.</p>
             </div>
+            {% set home_render_limit = [4, (settings.default_project_limit or 3)] | max %}
             <div class="projects-grid" id="main-projects-grid"
-                data-default-limit="{{ settings.default_project_limit or 3 }}">
+                data-default-limit="{{ settings.default_project_limit or 3 }}"
+                data-ssr-projects="{{ 'false' if cold_sections.projects else 'true' }}">
+                {% if cold_sections.projects %}
                 <div class="pub-skeleton-card"></div>
                 <div class="pub-skeleton-card"></div>
                 <div class="pub-skeleton-card"></div>
+                {% elif featured_projects %}
+                    {% for proj in featured_projects[:home_render_limit] %}
+                        {{ render_project_card(proj, eager=(loop.index0 < 3)) }}
+                    {% endfor %}
+                {% else %}
+                <p style="text-align:center; color: var(--secondary-color); grid-column: 1 / -1;">No featured projects published yet.</p>
+                {% endif %}
             </div>
             <div class="view-all-projects" data-aos="fade-up" data-aos-duration="1000"
                 style="text-align: center; margin-top: 40px;">
@@ -461,10 +474,11 @@
     <!-- Page Transition Element -->
     <div class="page-transition"></div>
 
-    <!-- Scripts -->
-    <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
-    <script src="{{ asset_url('js/projectsData.js') }}"></script>
-    <script src="{{ asset_url('js/scripts.js') }}"></script>
+    <!-- Scripts (non-blocking defer) -->
+    <script src="https://cdn.jsdelivr.net/particles.js/2.0.0/particles.min.js" defer></script>
+    <script src="https://unpkg.com/aos@2.3.1/dist/aos.js" defer></script>
+    <script src="{{ asset_url('js/projectsData.js') }}" defer></script>
+    <script src="{{ asset_url('js/scripts.js') }}" defer></script>
 </body>
 
 </html>

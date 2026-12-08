@@ -161,6 +161,7 @@ def _public_cms_context() -> dict:
     edu_cached = _cached_or_snapshot(ext["education_service"], "cms:education")
     srv_cached = _cached_or_snapshot(ext["services_cms_service"], "cms:services")
     ong_cached = _cached_or_snapshot(ext["ongoing_projects_service"], "cms:ongoing")
+    proj_cached = _cached_or_snapshot(ext["project_service"], ext["project_service"].CACHE_KEY)
 
     settings_cached = ext["settings_service"].get_cached_only()
     settings_stale = False
@@ -179,8 +180,11 @@ def _public_cms_context() -> dict:
         "services": sheets_configured and srv_cached is None,
         "ongoing_projects": sheets_configured and ong_cached is None,
         "settings": sheets_configured and settings_cached is None,
+        "projects": sheets_configured and proj_cached is None,
     }
-    needs_hydration = any(cold_sections.values())
+    needs_hydration = any(
+        cold_sections[k] for k in ("profile", "skills", "experience", "education", "services", "ongoing_projects", "settings")
+    )
 
     if sheets_configured and (snapshot_used or profile_stale or settings_stale):
         trigger_background_warm(app_obj)
@@ -192,6 +196,20 @@ def _public_cms_context() -> dict:
     services = ext["services_cms_service"]._filter_public(srv_cached) if srv_cached is not None else []
     ongoing_projects = ext["ongoing_projects_service"]._filter_public(ong_cached) if ong_cached is not None else []
     settings = settings_cached if settings_cached is not None else ext["settings_service"].default_data
+
+    project_service = ext["project_service"]
+    if proj_cached is not None:
+        from models.schemas import project_to_public_dict
+        published_proj = [
+            p if "status" not in p else project_to_public_dict(p)
+            for p in proj_cached
+            if p.get("status", "published") == "published"
+        ]
+        ssr_projects = project_service.filter_and_sort_public(published_proj)
+        ssr_featured_projects = project_service.filter_and_sort_public(published_proj, featured_only=True)
+    else:
+        ssr_projects = []
+        ssr_featured_projects = []
 
     about_raw = profile.get("about_description", "")
     about_paragraphs = [p.strip() for p in about_raw.split("\n\n") if p.strip()]
@@ -207,6 +225,8 @@ def _public_cms_context() -> dict:
         "services": services,
         "ongoing_projects": ongoing_projects,
         "settings": settings,
+        "projects": ssr_projects,
+        "featured_projects": ssr_featured_projects,
         "project_categories": PROJECT_CATEGORIES,
         "cold_sections": cold_sections,
         "needs_hydration": needs_hydration,

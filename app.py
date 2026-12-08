@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import logging
 import os
 import threading
@@ -159,6 +160,24 @@ def create_app(config_overrides: dict | None = None) -> Flask:
         if request.path.startswith("/admin"):
             response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
             response.headers["Pragma"] = "no-cache"
+        elif request.path.startswith("/static/") and request.args.get("v"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+
+        if (
+            response.status_code == 200
+            and "Content-Encoding" not in response.headers
+            and "gzip" in (request.headers.get("Accept-Encoding") or "").lower()
+            and response.mimetype in ("text/html", "text/css", "application/javascript", "text/javascript", "application/json", "image/svg+xml")
+        ):
+            response.direct_passthrough = False
+            raw_data = response.get_data()
+            if len(raw_data) >= 1024:
+                compressed = gzip.compress(raw_data, compresslevel=5)
+                if len(compressed) < len(raw_data):
+                    response.set_data(compressed)
+                    response.headers["Content-Encoding"] = "gzip"
+                    response.headers["Content-Length"] = str(len(compressed))
+                    response.headers.add("Vary", "Accept-Encoding")
         return response
 
     should_prewarm = (

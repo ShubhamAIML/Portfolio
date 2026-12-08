@@ -1,13 +1,9 @@
-// Preloader: dismiss swiftly on DOMContentLoaded so cached/skeleton shell renders immediately
+// Preloader: dismiss immediately so SSR content appears with zero wait
 document.addEventListener('DOMContentLoaded', function () {
     const preloader = document.querySelector('.preloader');
     if (!preloader) return;
-    requestAnimationFrame(() => {
-        preloader.classList.add('fade-out');
-        setTimeout(() => {
-            preloader.style.display = 'none';
-        }, 220);
-    });
+    preloader.classList.add('fade-out');
+    preloader.style.display = 'none';
 });
 
 const themeToggle = document.querySelector('#checkbox');
@@ -204,43 +200,41 @@ if (scrollTopBtn) {
     }, { passive: true });
 })();
 
-// Create page transition element
+// Prefetch same-origin pages on hover/touchstart for instant navigation (no artificial delay)
 function setupPageTransitions() {
-    // Create transition overlay if it doesn't exist
-    if (!document.querySelector('.page-transition')) {
-        const transitionEl = document.createElement('div');
-        transitionEl.className = 'page-transition';
-        document.body.appendChild(transitionEl);
+    const prefetched = new Set();
+    function prefetchUrl(href) {
+        if (!href || !href.startsWith('/') || href.startsWith('/#') || href.startsWith('/admin') || prefetched.has(href)) return;
+        prefetched.add(href);
+        const linkEl = document.createElement('link');
+        linkEl.rel = 'prefetch';
+        linkEl.as = 'document';
+        linkEl.href = href;
+        document.head.appendChild(linkEl);
     }
 
-    // Handle all internal links for smooth transitions
-    document.querySelectorAll('a').forEach(link => {
-        // Only apply to internal links that aren't anchors
-        const href = link.getAttribute('href');
-        if (href && href.startsWith('/') && !href.startsWith('/#') && !link.hasAttribute('download')) {
-            link.addEventListener('click', function(e) {
-                e.preventDefault();
-                const targetUrl = this.getAttribute('href');
-                
-                // Activate transition
-                const transitionEl = document.querySelector('.page-transition');
-                transitionEl.classList.add('active');
-                document.body.classList.add('fade-out');
-                
-                // Navigate after transition
-                setTimeout(() => {
-                    window.location.href = targetUrl;
-                }, 300);
-            });
+    document.addEventListener('pointerenter', function (e) {
+        const anchor = e.target && e.target.closest ? e.target.closest('a[href^="/"]') : null;
+        if (anchor && !anchor.hasAttribute('download')) {
+            prefetchUrl(anchor.getAttribute('href'));
         }
-    });
+    }, true);
+
+    document.addEventListener('touchstart', function (e) {
+        const anchor = e.target && e.target.closest ? e.target.closest('a[href^="/"]') : null;
+        if (anchor && !anchor.hasAttribute('download')) {
+            prefetchUrl(anchor.getAttribute('href'));
+        }
+    }, { passive: true });
 }
-// ✅ Force reload on back/forward navigation from bfcache
-window.onpageshow = function(event) {
+// Preserve instant browser Back/Forward cache (bfcache) without forcing full page reloads
+window.addEventListener('pageshow', function (event) {
     if (event.persisted) {
-        window.location.reload();
+        document.body.classList.remove('fade-out');
+        const tr = document.querySelector('.page-transition');
+        if (tr) tr.classList.remove('active');
     }
-};
+});
 // Make "Explore My Work" button behave like Projects nav link
 document.addEventListener('DOMContentLoaded', function() {
     // Set up page transitions
@@ -585,6 +579,18 @@ document.addEventListener('DOMContentLoaded', function() {
     const mainProjectsGrid = document.getElementById('main-projects-grid');
     if (mainProjectsGrid) {
         const defaultLimit = parseInt(mainProjectsGrid.getAttribute('data-default-limit') || '3', 10) || 3;
+        const isHomeSsr = mainProjectsGrid.getAttribute('data-ssr-projects') === 'true';
+
+        function applySsrFeaturedLimit() {
+            const cards = Array.from(mainProjectsGrid.querySelectorAll('.project-card'));
+            let count = defaultLimit;
+            if (window.innerWidth >= 768 && window.innerWidth <= 1024) {
+                count = Math.max(4, defaultLimit);
+            }
+            cards.forEach((card, idx) => {
+                card.style.display = idx < count ? '' : 'none';
+            });
+        }
 
         function renderFeaturedGrid(featuredProjects) {
             let count = defaultLimit;
@@ -597,54 +603,68 @@ document.addEventListener('DOMContentLoaded', function() {
                 return;
             }
             mainProjectsGrid.innerHTML = projectsToShow.map(project => createProjectCard(project)).join('');
-            if (typeof AOS !== 'undefined') AOS.refresh();
         }
 
-        fetch('/api/projects?featured=true')
-            .then(response => {
-                if (!response.ok) throw new Error('Failed to load featured projects');
-                return response.json();
-            })
-            .then(payload => {
-                const featuredProjects = Array.isArray(payload.projects) ? payload.projects : [];
-                renderFeaturedGrid(featuredProjects);
+        if (isHomeSsr) {
+            applySsrFeaturedLimit();
+            let lastIsTablet = window.innerWidth >= 768 && window.innerWidth <= 1024;
+            window.addEventListener('resize', function() {
+                const isTablet = window.innerWidth >= 768 && window.innerWidth <= 1024;
+                if (isTablet !== lastIsTablet) {
+                    lastIsTablet = isTablet;
+                    applySsrFeaturedLimit();
+                }
+            }, { passive: true });
+        } else {
+            fetch('/api/projects?featured=true')
+                .then(response => {
+                    if (!response.ok) throw new Error('Failed to load featured projects');
+                    return response.json();
+                })
+                .then(payload => {
+                    const featuredProjects = Array.isArray(payload.projects) ? payload.projects : [];
+                    renderFeaturedGrid(featuredProjects);
 
-                let lastIsTablet = window.innerWidth >= 768 && window.innerWidth <= 1024;
-                window.addEventListener('resize', function() {
-                    const isTablet = window.innerWidth >= 768 && window.innerWidth <= 1024;
-                    if (isTablet !== lastIsTablet) {
-                        lastIsTablet = isTablet;
-                        renderFeaturedGrid(featuredProjects);
-                    }
+                    let lastIsTablet = window.innerWidth >= 768 && window.innerWidth <= 1024;
+                    window.addEventListener('resize', function() {
+                        const isTablet = window.innerWidth >= 768 && window.innerWidth <= 1024;
+                        if (isTablet !== lastIsTablet) {
+                            lastIsTablet = isTablet;
+                            renderFeaturedGrid(featuredProjects);
+                        }
+                    }, { passive: true });
+                })
+                .catch(err => {
+                    console.error('Error loading featured projects:', err);
+                    mainProjectsGrid.innerHTML = '<p style="text-align:center; color: var(--secondary-color); grid-column: 1 / -1;">Unable to load projects right now. Please try refreshing the page.</p>';
                 });
-            })
-            .catch(err => {
-                console.error('Error loading featured projects:', err);
-                mainProjectsGrid.innerHTML = '<p style="text-align:center; color: var(--secondary-color); grid-column: 1 / -1;">Unable to load projects right now. Please try refreshing the page.</p>';
-            });
+        }
     }
 
     const allProjectsGrid = document.getElementById('all-projects-grid');
     if (allProjectsGrid) {
-        fetch('/api/projects')
-            .then(response => {
-                if (!response.ok) throw new Error('Failed to load projects');
-                return response.json();
-            })
-            .then(payload => {
-                const allProjects = Array.isArray(payload.projects) ? payload.projects : [];
-                if (!allProjects.length) {
-                    allProjectsGrid.innerHTML = '<p style="text-align:center; color: var(--secondary-color); grid-column: 1 / -1;">No published projects available yet.</p>';
-                    return;
-                }
-                allProjectsGrid.innerHTML = allProjects.map(project => createProjectCard(project)).join('');
-                if (typeof AOS !== 'undefined') AOS.refresh();
-                setupCategoryFiltering();
-            })
-            .catch(err => {
-                console.error('Error loading all projects:', err);
-                allProjectsGrid.innerHTML = '<p style="text-align:center; color: var(--secondary-color); grid-column: 1 / -1;">Unable to load projects right now. Please try again later.</p>';
-            });
+        if (allProjectsGrid.getAttribute('data-ssr-projects') === 'true') {
+            setupCategoryFiltering();
+        } else {
+            fetch('/api/projects')
+                .then(response => {
+                    if (!response.ok) throw new Error('Failed to load projects');
+                    return response.json();
+                })
+                .then(payload => {
+                    const allProjects = Array.isArray(payload.projects) ? payload.projects : [];
+                    if (!allProjects.length) {
+                        allProjectsGrid.innerHTML = '<p style="text-align:center; color: var(--secondary-color); grid-column: 1 / -1;">No published projects available yet.</p>';
+                        return;
+                    }
+                    allProjectsGrid.innerHTML = allProjects.map(project => createProjectCard(project)).join('');
+                    setupCategoryFiltering();
+                })
+                .catch(err => {
+                    console.error('Error loading all projects:', err);
+                    allProjectsGrid.innerHTML = '<p style="text-align:center; color: var(--secondary-color); grid-column: 1 / -1;">Unable to load projects right now. Please try again later.</p>';
+                });
+        }
     }
     
     // Handle ongoing projects display based on screen size
