@@ -94,6 +94,31 @@ body.fade-out {
     opacity: 0;
 }
 
+/* Remove click/tap focus boxes on pointer interactions while preserving keyboard Tab focus */
+a,
+button,
+[role="button"],
+summary,
+[tabindex] {
+    -webkit-tap-highlight-color: transparent;
+}
+
+a:focus:not(:focus-visible),
+button:focus:not(:focus-visible),
+[role="button"]:focus:not(:focus-visible),
+summary:focus:not(:focus-visible),
+[tabindex]:focus:not(:focus-visible) {
+    outline: none;
+}
+
+a:focus-visible,
+button:focus-visible,
+[role="button"]:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 3px;
+    border-radius: 4px;
+}
+
 .container {
     width: 90%;
     max-width: 1350px;

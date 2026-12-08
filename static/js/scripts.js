@@ -233,6 +233,19 @@ window.addEventListener('pageshow', function (event) {
         document.body.classList.remove('fade-out');
         const tr = document.querySelector('.page-transition');
         if (tr) tr.classList.remove('active');
+        const active = document.activeElement;
+        if (active && active.matches && active.matches('a, button, [role="button"]')) {
+            active.blur();
+        }
+    }
+});
+
+// Clear pointer-triggered focus boxes on links/buttons while preserving keyboard Tab focus
+document.addEventListener('click', function (e) {
+    if (e.detail === 0) return;
+    const target = e.target && e.target.closest ? e.target.closest('a, button, [role="button"]') : null;
+    if (target && typeof target.blur === 'function') {
+        target.blur();
     }
 });
 // Make "Explore My Work" button behave like Projects nav link

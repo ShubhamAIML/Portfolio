@@ -54,6 +54,22 @@ html[data-theme="light"] {
     padding: 0;
 }
 
+a,
+button,
+[role="button"],
+summary,
+[tabindex] {
+    -webkit-tap-highlight-color: transparent;
+}
+
+a:focus:not(:focus-visible),
+button:focus:not(:focus-visible),
+[role="button"]:focus:not(:focus-visible),
+summary:focus:not(:focus-visible),
+[tabindex]:focus:not(:focus-visible) {
+    outline: none;
+}
+
 body.admin-body {
     font-family: 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif;
     background:
