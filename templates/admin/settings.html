@@ -1,0 +1,447 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Settings{% endblock %}
+{% block page_title %}CMS Settings{% endblock %}
+
+{% block content %}
+<div class="settings-meta-strip">
+    <div class="settings-meta-tile">
+        <div class="settings-meta-label">Google Sheets</div>
+        <div class="settings-meta-val">
+            {% if sheets_status %}
+            <span class="badge {{ 'badge-connected' if sheets_status.connected else 'badge-error' }}" id="settingsSheetsBadge">
+                {{ 'Connected' if sheets_status.connected else sheets_status.status|replace('_', ' ')|title }}
+            </span>
+            {% else %}
+            <span class="badge badge-neutral" id="settingsSheetsBadge"><i class="fas fa-spinner fa-spin"></i> Checking...</span>
+            {% endif %}
+        </div>
+    </div>
+    <div class="settings-meta-tile">
+        <div class="settings-meta-label">Admin Account</div>
+        <div class="settings-meta-val">{{ admin_email }}</div>
+    </div>
+    <div class="settings-meta-tile">
+        <div class="settings-meta-label">Cached Namespaces</div>
+        <div class="settings-meta-val"><span id="settingsCacheCount">{{ cache_keys|length }}</span> Active</div>
+    </div>
+    <div class="settings-meta-tile">
+        <div class="settings-meta-label">Image Storage</div>
+        <div class="settings-meta-val">{{ 'Cloudinary Cloud' if has_external_storage else 'URL / Google Drive' }}</div>
+    </div>
+</div>
+
+<div class="two-col-grid">
+    <form class="panel-card" id="settingsForm">
+        <div class="panel-header">
+            <div>
+                <div class="panel-title">Website Configuration</div>
+                <div class="form-help">Manage site title, SEO metadata, contact email, and homepage limits.</div>
+            </div>
+        </div>
+
+        <div class="form-section-title">General &amp; SEO</div>
+        <div class="form-group">
+            <label class="form-label" for="setSiteTitle">Website Title</label>
+            <div class="input-icon-wrap">
+                <i class="fas fa-globe"></i>
+                <input type="text" id="setSiteTitle" class="form-input" value="{{ settings.site_title }}" required>
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="setSiteDesc">Website Description</label>
+            <textarea id="setSiteDesc" class="form-textarea" rows="3">{{ settings.site_description }}</textarea>
+        </div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="setContactEmail">Contact Email</label>
+                <div class="input-icon-wrap">
+                    <i class="fas fa-envelope"></i>
+                    <input type="email" id="setContactEmail" class="form-input" value="{{ settings.contact_email }}">
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="setProjectLimit">Homepage Project Limit</label>
+                <div class="input-icon-wrap">
+                    <i class="fas fa-list-ol"></i>
+                    <input type="number" id="setProjectLimit" class="form-input" min="1" max="24" value="{{ settings.default_project_limit }}">
+                </div>
+            </div>
+        </div>
+
+        <div class="form-section-title">Social Profile URLs</div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="setGithub">GitHub</label>
+                <div class="input-icon-wrap">
+                    <i class="fab fa-github"></i>
+                    <input type="url" id="setGithub" class="form-input" value="{{ settings.social_links.get('github', '') }}">
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="setLinkedin">LinkedIn</label>
+                <div class="input-icon-wrap">
+                    <i class="fab fa-linkedin"></i>
+                    <input type="url" id="setLinkedin" class="form-input" value="{{ settings.social_links.get('linkedin', '') }}">
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="setKaggle">Kaggle</label>
+                <div class="input-icon-wrap">
+                    <i class="fab fa-kaggle"></i>
+                    <input type="url" id="setKaggle" class="form-input" value="{{ settings.social_links.get('kaggle', '') }}">
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="setTwitter">X / Twitter</label>
+                <div class="input-icon-wrap">
+                    <i class="fa-brands fa-x-twitter"></i>
+                    <input type="url" id="setTwitter" class="form-input" value="{{ settings.social_links.get('twitter', '') }}">
+                </div>
+            </div>
+        </div>
+
+        <div class="form-section-title">Maintenance Control</div>
+        <div class="setup-step" style="margin-bottom:0;">
+            <label class="checkbox-row" style="width:100%; justify-content:space-between;">
+                <span>
+                    <strong>Maintenance Mode</strong><br>
+                    <span class="form-help">Public visitors see a maintenance screen while <code>/admin</code> stays accessible.</span>
+                </span>
+                <input type="checkbox" id="setMaintenance" {{ 'checked' if settings.maintenance_mode }}>
+            </label>
+        </div>
+        <div style="margin-top:18px; padding-top:14px; border-top:1px solid var(--border-subtle);">
+            <button type="submit" class="btn btn-primary btn-block" id="saveSettingsBtn">
+                <i class="fas fa-floppy-disk"></i> Save Settings
+            </button>
+        </div>
+    </form>
+
+    <div>
+        <div class="panel-card">
+            <div class="panel-header">
+                <div class="panel-title">Google Sheets &amp; Cache Controls</div>
+            </div>
+            <p class="form-help" style="margin-bottom: 12px;" id="settingsSheetsMsg">
+                {{ sheets_status.message if sheets_status else 'Verifying Google Sheets connection...' }}
+            </p>
+            <div class="form-group" id="serviceAccountEmailGroup" style="{{ '' if (sheets_status and sheets_status.service_account_email) else 'display:none;' }}">
+                <div class="form-label">Service Account Email</div>
+                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                    <code id="serviceAccountEmailCode">{{ sheets_status.service_account_email if sheets_status else '' }}</code>
+                    <button type="button" class="btn btn-ghost btn-sm" id="copyServiceEmailBtn">
+                        <i class="fas fa-copy"></i> Copy
+                    </button>
+                </div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-secondary btn-sm" id="settingsRefreshCacheBtn">
+                    <i class="fas fa-rotate"></i> Refresh Cache
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm" id="settingsTestSheetsBtn">
+                    <i class="fas fa-plug"></i> Test Connection
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" id="settingsSeedBtn">
+                    <i class="fas fa-database"></i> Seed Empty Sheets
+                </button>
+            </div>
+        </div>
+
+        <div class="panel-card">
+            <div class="panel-header">
+                <div class="panel-title">Email Delivery (Gmail SMTP)</div>
+                <span class="badge {{ 'badge-connected' if email_configured else 'badge-error' }}">
+                    {{ 'Configured' if email_configured else 'Not Configured' }}
+                </span>
+            </div>
+            <p class="form-help" style="margin-bottom: 12px;">{{ email_status_msg }}</p>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <input type="email" id="testEmailRecipient" class="form-input" style="flex:1; min-width:190px;" value="{{ admin_email }}" placeholder="Recipient email">
+                <button type="button" class="btn btn-secondary btn-sm" id="testEmailBtn">
+                    <i class="fas fa-paper-plane"></i> Send Test Email
+                </button>
+            </div>
+        </div>
+
+        <div class="panel-card">
+            <div class="panel-header">
+                <div class="panel-title">Cloudinary Media Hosting</div>
+                <span class="badge {{ 'badge-connected' if has_external_storage else 'badge-error' }}" id="cloudinaryStatusBadge">
+                    {{ 'Configured' if has_external_storage else 'Not Configured' }}
+                </span>
+            </div>
+            <p class="form-help" style="margin-bottom: 12px;" id="cloudinaryStatusMsg">
+                {% if has_external_storage %}
+                Cloud Name: <code>{{ cloudinary_cloud_name }}</code> — Dashboard image &amp; PDF uploads save directly to Cloudinary CDN.
+                {% else %}
+                Add <code>CLOUDINARY_CLOUD_NAME</code>, <code>CLOUDINARY_API_KEY</code>, and <code>CLOUDINARY_API_SECRET</code> in <code>.env</code> (and Render Env Vars) to enable cloud uploads.
+                {% endif %}
+            </p>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <button type="button" class="btn btn-secondary btn-sm" id="testCloudinaryBtn">
+                    <i class="fas fa-cloud-arrow-up"></i> Test Cloudinary
+                </button>
+                <a href="{{ url_for('admin.media_page') }}" class="btn btn-primary btn-sm">
+                    <i class="fas fa-photo-film"></i> Open Media Library
+                </a>
+            </div>
+        </div>
+
+        <form class="panel-card" id="passwordForm">
+            <div class="panel-header">
+                <div class="panel-title">Security &amp; Admin Password</div>
+            </div>
+            <div class="alert alert-info">
+                <i class="fas fa-shield-halved"></i>
+                <span>Passwords are <strong>never</strong> stored in Google Sheets. Updating here changes the running hash and generates an <code>ADMIN_PASSWORD_HASH</code> for Render / <code>.env</code>.</span>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="curPw">Current Password</label>
+                <div class="password-wrap">
+                    <input type="password" id="curPw" class="form-input" required>
+                    <button type="button" class="toggle-password-btn" data-toggle-password="curPw" aria-label="Show password"><i class="fas fa-eye"></i></button>
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="newPw">New Password (min 10 characters)</label>
+                <div class="password-wrap">
+                    <input type="password" id="newPw" class="form-input" minlength="10" required>
+                    <button type="button" class="toggle-password-btn" data-toggle-password="newPw" aria-label="Show password"><i class="fas fa-eye"></i></button>
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="confPw">Confirm New Password</label>
+                <div class="password-wrap">
+                    <input type="password" id="confPw" class="form-input" minlength="10" required>
+                    <button type="button" class="toggle-password-btn" data-toggle-password="confPw" aria-label="Show password"><i class="fas fa-eye"></i></button>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-warning btn-block" id="updatePwBtn">
+                <i class="fas fa-key"></i> Update Password
+            </button>
+            <div id="generatedHashBox" style="display:none; margin-top:14px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                    <span class="form-label" style="margin:0;">New ADMIN_PASSWORD_HASH:</span>
+                    <button type="button" class="btn btn-ghost btn-sm" id="copyHashBtn"><i class="fas fa-copy"></i> Copy</button>
+                </div>
+                <textarea id="generatedHashText" class="form-textarea" rows="2" readonly></textarea>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const NEEDS_HYDRATION = {{ 'true' if needs_hydration else 'false' }};
+    const saveSettingsBtn = document.getElementById("saveSettingsBtn");
+    const refreshCacheBtn = document.getElementById("settingsRefreshCacheBtn");
+    const testSheetsBtn = document.getElementById("settingsTestSheetsBtn");
+    const seedBtn = document.getElementById("settingsSeedBtn");
+    const testEmailBtn = document.getElementById("testEmailBtn");
+    const updatePwBtn = document.getElementById("updatePwBtn");
+
+    function applySheetsStatusUI(st) {
+        if (!st) return;
+        const msgEl = document.getElementById("settingsSheetsMsg");
+        const badge = document.getElementById("settingsSheetsBadge");
+        if (msgEl) msgEl.textContent = st.message || "";
+        if (badge) {
+            badge.className = "badge " + (st.connected ? "badge-connected" : "badge-error");
+            badge.textContent = st.connected ? "Connected" : (st.status || "Error").replace(/_/g, " ");
+        }
+        const saGroup = document.getElementById("serviceAccountEmailGroup");
+        const saCode = document.getElementById("serviceAccountEmailCode");
+        if (st.service_account_email && saGroup && saCode) {
+            saCode.textContent = st.service_account_email;
+            saGroup.style.display = "block";
+        }
+    }
+
+    async function hydrateSettings() {
+        try {
+            const res = await adminFetch("/admin/api/settings");
+            showDynamicWarning(res.warning || "");
+            const s = res.settings || {};
+            document.getElementById("setSiteTitle").value = s.site_title || "";
+            document.getElementById("setSiteDesc").value = s.site_description || "";
+            document.getElementById("setContactEmail").value = s.contact_email || "";
+            document.getElementById("setProjectLimit").value = s.default_project_limit || 3;
+            document.getElementById("setMaintenance").checked = Boolean(s.maintenance_mode);
+            const links = s.social_links || {};
+            document.getElementById("setGithub").value = links.github || "";
+            document.getElementById("setLinkedin").value = links.linkedin || "";
+            document.getElementById("setKaggle").value = links.kaggle || "";
+            document.getElementById("setTwitter").value = links.twitter || "";
+            const cacheCountEl = document.getElementById("settingsCacheCount");
+            if (cacheCountEl && Array.isArray(res.cache_keys)) {
+                cacheCountEl.textContent = res.cache_keys.length;
+            }
+            applySheetsStatusUI(res.sheets_status);
+        } catch (err) {
+            showToast(err.message, "error");
+        }
+    }
+
+    if (NEEDS_HYDRATION) hydrateSettings();
+
+    document.getElementById("copyServiceEmailBtn").addEventListener("click", async function () {
+        const val = document.getElementById("serviceAccountEmailCode").textContent.trim();
+        if (!val) return;
+        try {
+            await navigator.clipboard.writeText(val);
+            showToast("Service account email copied!");
+        } catch (_) {
+            showToast("Copy failed, please copy manually.", "error");
+        }
+    });
+
+    document.getElementById("settingsForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const payload = {
+            site_title: document.getElementById("setSiteTitle").value.trim(),
+            site_description: document.getElementById("setSiteDesc").value.trim(),
+            contact_email: document.getElementById("setContactEmail").value.trim(),
+            default_project_limit: parseInt(document.getElementById("setProjectLimit").value || "3", 10),
+            maintenance_mode: document.getElementById("setMaintenance").checked,
+            social_links: {
+                github: document.getElementById("setGithub").value.trim(),
+                linkedin: document.getElementById("setLinkedin").value.trim(),
+                kaggle: document.getElementById("setKaggle").value.trim(),
+                twitter: document.getElementById("setTwitter").value.trim(),
+            }
+        };
+        try {
+            const res = await adminFetch("/admin/api/settings", {
+                method: "POST",
+                button: saveSettingsBtn,
+                loadingText: "Saving...",
+                body: JSON.stringify(payload)
+            });
+            showToast(res.message);
+        } catch (err) { showToast(err.message, "error"); }
+    });
+
+    refreshCacheBtn.addEventListener("click", async function () {
+        try {
+            const res = await adminFetch("/admin/api/cache/refresh", {
+                method: "POST",
+                button: refreshCacheBtn,
+                loadingText: "Refreshing..."
+            });
+            applySheetsStatusUI(res.sheets_status);
+            showToast(res.message);
+        } catch (err) { showToast(err.message, "error"); }
+    });
+
+    testSheetsBtn.addEventListener("click", async function () {
+        try {
+            const res = await adminFetch("/admin/api/sheets/test", {
+                method: "POST",
+                button: testSheetsBtn,
+                loadingText: "Testing..."
+            });
+            applySheetsStatusUI(res.sheets_status);
+            showToast(res.sheets_status.message, res.sheets_status.connected ? "success" : "error");
+        } catch (err) { showToast(err.message, "error"); }
+    });
+
+    seedBtn.addEventListener("click", async function () {
+        const ok = await showConfirmModal({
+            title: "Seed Empty Google Sheets?",
+            message: "Create any missing CMS tabs and populate empty sheets with your default portfolio data?",
+            confirmText: "Seed Sheets",
+            variant: "primary"
+        });
+        if (!ok) return;
+        try {
+            const res = await adminFetch("/admin/api/sheets/seed", {
+                method: "POST",
+                button: seedBtn,
+                loadingText: "Seeding...",
+                body: JSON.stringify({ overwrite: false })
+            });
+            showToast(res.message);
+        } catch (err) { showToast(err.message, "error"); }
+    });
+
+    if (testEmailBtn) {
+        testEmailBtn.addEventListener("click", async function () {
+            try {
+                const res = await adminFetch("/admin/api/email/test", {
+                    method: "POST",
+                    button: testEmailBtn,
+                    loadingText: "Sending...",
+                    body: JSON.stringify({ recipient: document.getElementById("testEmailRecipient").value.trim() })
+                });
+                showToast(res.message);
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        });
+    }
+
+    const testCloudinaryBtn = document.getElementById("testCloudinaryBtn");
+    if (testCloudinaryBtn) {
+        testCloudinaryBtn.addEventListener("click", async function () {
+            const badge = document.getElementById("cloudinaryStatusBadge");
+            const msgEl = document.getElementById("cloudinaryStatusMsg");
+            try {
+                const res = await adminFetch("/admin/api/cloudinary/test", {
+                    method: "POST",
+                    button: testCloudinaryBtn,
+                    loadingText: "Testing..."
+                });
+                if (badge) {
+                    badge.className = "badge badge-connected";
+                    badge.textContent = "Connected";
+                }
+                if (msgEl) msgEl.textContent = res.message || "";
+                showToast(res.message);
+            } catch (err) {
+                if (badge) {
+                    badge.className = "badge badge-error";
+                    badge.textContent = "Error";
+                }
+                if (msgEl) msgEl.textContent = err.message || "";
+                showToast(err.message, "error");
+            }
+        });
+    }
+
+    document.getElementById("passwordForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        try {
+            const res = await adminFetch("/admin/api/settings/password", {
+                method: "POST",
+                button: updatePwBtn,
+                loadingText: "Updating...",
+                body: JSON.stringify({
+                    current_password: document.getElementById("curPw").value,
+                    new_password: document.getElementById("newPw").value,
+                    confirm_password: document.getElementById("confPw").value,
+                })
+            });
+            showToast(res.message);
+            if (res.generated_hash) {
+                document.getElementById("generatedHashBox").style.display = "block";
+                document.getElementById("generatedHashText").value = res.generated_hash;
+            }
+            this.reset();
+        } catch (err) { showToast(err.message, "error"); }
+    });
+
+    document.getElementById("copyHashBtn").addEventListener("click", async function () {
+        const val = document.getElementById("generatedHashText").value;
+        if (!val) return;
+        try {
+            await navigator.clipboard.writeText(val);
+            showToast("Hash copied to clipboard!");
+        } catch (_) {
+            showToast("Please select and copy manually.", "error");
+        }
+    });
+});
+</script>
+{% endblock %}

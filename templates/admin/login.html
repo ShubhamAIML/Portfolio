@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script>
+    (function(){
+        var t = localStorage.getItem('admin_theme') || localStorage.getItem('theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+    })();
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>Admin Login — ShubCodeX CMS</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Montserrat:wght@700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ asset_url('css/admin.css') }}">
+</head>
+<body class="admin-body">
+    <div class="login-theme-corner">
+        <button type="button" class="theme-toggle-btn" id="adminThemeToggle" aria-label="Toggle theme">
+            <i class="fas fa-sun"></i><span>Light</span>
+        </button>
+    </div>
+    <div class="login-shell">
+        <div class="login-card">
+            <div class="login-header">
+                <div class="brand-mark">
+                    <i class="fas fa-shield-halved"></i>
+                    <span>ShubCodeX CMS</span>
+                </div>
+                <h1>Admin Sign In</h1>
+                <p>Manage portfolio projects, profile, skills, experience, and settings.</p>
+            </div>
+
+            {% if not auth_configured %}
+            <div class="alert alert-warning" role="alert">
+                <i class="fas fa-triangle-exclamation"></i>
+                <div>
+                    <strong>Server Setup Required:</strong> <code>ADMIN_PASSWORD</code> environment variable is not set yet. Set it locally or in Render before signing in.
+                </div>
+            </div>
+            {% endif %}
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, msg in messages %}
+                        <div class="alert alert-{{ 'error' if category == 'error' else 'info' }}">
+                            <i class="fas fa-info-circle"></i>
+                            <span>{{ msg }}</span>
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            {% if error %}
+            <div class="alert alert-error" role="alert" id="loginErrorBox">
+                <i class="fas fa-circle-exclamation"></i>
+                <span>{{ error }}</span>
+            </div>
+            {% endif %}
+
+            <form method="POST" action="{{ url_for('admin.login') }}" id="adminLoginForm" novalidate>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                {% if next_url %}
+                <input type="hidden" name="next" value="{{ next_url }}">
+                {% endif %}
+
+                <div class="form-group">
+                    <label class="form-label" for="email">Admin Email</label>
+                    <input
+                        type="email"
+                        id="email"
+                        name="email"
+                        class="form-input"
+                        value="{{ entered_email or '' }}"
+                        placeholder="Enter admin email"
+                        autocomplete="username"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="password">Password</label>
+                    <div class="password-wrap">
+                        <input
+                            type="password"
+                            id="password"
+                            name="password"
+                            class="form-input"
+                            placeholder="Enter your admin password"
+                            autocomplete="current-password"
+                            required
+                        >
+                        <button
+                            type="button"
+                            class="toggle-password-btn"
+                            data-toggle-password="password"
+                            aria-label="Show password"
+                            title="Show / Hide password"
+                        >
+                            <i class="fas fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="checkbox-row">
+                        <input type="checkbox" name="remember" value="true">
+                        <span>Remember me for 14 days on this trusted browser</span>
+                    </label>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block" id="loginSubmitBtn">
+                    <i class="fas fa-right-to-bracket"></i>
+                    <span>Sign In to Dashboard</span>
+                </button>
+            </form>
+
+            <div class="login-footer">
+                <a href="{{ url_for('public.index') }}"><i class="fas fa-arrow-left"></i> Back to Portfolio</a>
+                <span>Protected by CSRF &amp; Session Auth</span>
+            </div>
+        </div>
+    </div>
+    <script src="{{ asset_url('js/admin.js') }}"></script>
+</body>
+</html>

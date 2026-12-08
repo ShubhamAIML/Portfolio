@@ -1,0 +1,308 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Service Requests{% endblock %}
+{% block page_title %}Service Requests{% endblock %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-ghost btn-sm" id="refreshRequestsBtn" title="Sync from Google Sheets">
+    <i class="fas fa-rotate"></i> <span class="topbar-btn-label">Refresh</span>
+</button>
+{% endblock %}
+
+{% block content %}
+<div class="two-col-grid">
+    <div class="panel-card">
+        <div class="panel-header">
+            <div>
+                <div class="panel-title">Inbox</div>
+                <div class="form-help" id="reqSummaryMeta">
+                    {% if needs_hydration %}
+                    Loading requests from Google Sheets...
+                    {% else %}
+                    {{ data.total_count }} total · {{ data.new_count }} new · {{ data.today_count }} today
+                    {% endif %}
+                </div>
+            </div>
+            <div class="status-tabs" style="margin-bottom:0;">
+                <a href="{{ url_for('admin.requests_page', status='all', service=filters.service, q=filters.q) }}" class="status-tab {{ 'active' if filters.status == 'all' }}">All</a>
+                <a href="{{ url_for('admin.requests_page', status='New', service=filters.service, q=filters.q) }}" class="status-tab {{ 'active' if filters.status == 'New' }}">New</a>
+                <a href="{{ url_for('admin.requests_page', status='Contacted', service=filters.service, q=filters.q) }}" class="status-tab {{ 'active' if filters.status == 'Contacted' }}">Contacted</a>
+                <a href="{{ url_for('admin.requests_page', status='Resolved', service=filters.service, q=filters.q) }}" class="status-tab {{ 'active' if filters.status == 'Resolved' }}">Resolved</a>
+            </div>
+        </div>
+
+        <form method="GET" action="{{ url_for('admin.requests_page') }}" class="toolbar">
+            <input type="hidden" name="status" value="{{ filters.status }}">
+            <input
+                type="text"
+                name="q"
+                class="form-input search-input"
+                value="{{ filters.q }}"
+                placeholder="Search name, email, service, or message..."
+            >
+            <select name="service" id="reqServiceSelect" class="form-select" style="width:auto; min-width:155px;" onchange="this.form.submit()">
+                <option value="all" {{ 'selected' if filters.service == 'all' }}>All Services</option>
+                {% for srv in data.services_present %}
+                <option value="{{ srv }}" {{ 'selected' if filters.service|lower == srv|lower }}>{{ srv }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-secondary btn-sm"><i class="fas fa-search"></i></button>
+            {% if filters.q or filters.service != 'all' or filters.status != 'all' %}
+            <a href="{{ url_for('admin.requests_page') }}" class="btn btn-ghost btn-sm">Reset</a>
+            {% endif %}
+        </form>
+
+        <div id="requestsListContainer">
+            {% if needs_hydration %}
+            <div class="skeleton-stack">
+                <div class="skeleton-card"></div>
+                <div class="skeleton-card"></div>
+                <div class="skeleton-card"></div>
+            </div>
+            {% elif data.requests %}
+            <div class="req-min-list">
+                {% for req in data.requests %}
+                <div class="req-min-card {{ 'is-new' if req.status == 'New' }}" id="reqCard-{{ req.row_index }}">
+                    <div class="req-min-top">
+                        <div class="req-min-title">
+                            <strong>{{ req.name }}</strong>
+                            <span class="badge badge-neutral">{{ req.service }}</span>
+                            <span class="badge badge-{{ req.status|lower|replace(' ', '-') }}" id="reqBadge-{{ req.row_index }}">{{ req.status }}</span>
+                        </div>
+                        <span class="form-help" style="margin:0;">{{ req.timestamp }}</span>
+                    </div>
+
+                    <div class="req-min-sub">
+                        {% if req.email %}<a href="mailto:{{ req.email }}" style="color:var(--accent-start);">{{ req.email }}</a>{% endif %}
+                        {% if req.mobile %}<a href="tel:{{ req.mobile }}">{{ req.mobile }}</a>{% endif %}
+                        {% if req.city and req.city != '-' %}<span>{{ req.city }}, {{ req.country }}</span>{% endif %}
+                    </div>
+
+                    <div class="req-min-msg">{{ req.message }}</div>
+
+                    <div class="req-min-foot">
+                        <div class="req-min-actions">
+                            {% if req.email %}
+                            <a href="mailto:{{ req.email }}?subject=Re: {{ req.service|urlencode }}" class="btn btn-ghost btn-sm">
+                                <i class="fas fa-reply"></i> Reply
+                            </a>
+                            {% endif %}
+                            {% if req.mobile %}
+                            <a href="https://wa.me/{{ req.mobile|replace('+', '')|replace(' ', '') }}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm" style="color:var(--success);">
+                                <i class="fab fa-whatsapp"></i> WhatsApp
+                            </a>
+                            {% endif %}
+                        </div>
+                        <div style="display:flex; gap:6px; align-items:center;">
+                            <select class="form-select req-status-select" data-row-index="{{ req.row_index }}" style="width:auto; padding:5px 10px; font-size:12px;">
+                                {% for st in ['New', 'Contacted', 'In Progress', 'Resolved'] %}
+                                <option value="{{ st }}" {{ 'selected' if req.status == st }}>{{ st }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="button" class="btn btn-danger btn-sm delete-req-btn" data-row-index="{{ req.row_index }}" data-name="{{ req.name }}" title="Delete Request Permanently">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <i class="fas fa-inbox"></i>
+                <p>No service requests found.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="panel-card sticky-preview">
+        <div class="panel-header">
+            <div>
+                <div class="panel-title">Daily Visitors</div>
+                <div class="form-help" id="reqPageVisitorSub">Loading visitor summary...</div>
+            </div>
+        </div>
+        <div id="reqPageVisitorChart">
+            <div class="skeleton-stack">
+                <div class="skeleton-line" style="width:60%;"></div>
+                <div class="skeleton-row" style="height:80px;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const NEEDS_HYDRATION = {{ 'true' if needs_hydration else 'false' }};
+    const CURRENT_FILTERS = {{ filters|tojson }};
+    const listContainer = document.getElementById("requestsListContainer");
+    const summaryMeta = document.getElementById("reqSummaryMeta");
+    const serviceSelect = document.getElementById("reqServiceSelect");
+    const refreshBtn = document.getElementById("refreshRequestsBtn");
+
+    function renderRequests(data) {
+        if (summaryMeta) {
+            summaryMeta.textContent = `${data.total_count ?? 0} total · ${data.new_count ?? 0} new · ${data.today_count ?? 0} today`;
+        }
+        if (serviceSelect && Array.isArray(data.services_present) && data.services_present.length) {
+            const curVal = CURRENT_FILTERS.service || "all";
+            serviceSelect.innerHTML = `<option value="all"${curVal === "all" ? " selected" : ""}>All Services</option>` +
+                data.services_present.map(s => `<option value="${escapeHtml(s)}"${curVal.toLowerCase() === s.toLowerCase() ? " selected" : ""}>${escapeHtml(s)}</option>`).join("");
+        }
+        const rows = data.requests || [];
+        if (!rows.length) {
+            listContainer.innerHTML = '<div class="empty-state"><i class="fas fa-inbox"></i><p>No service requests found.</p></div>';
+            return;
+        }
+        const statuses = ["New", "Contacted", "In Progress", "Resolved"];
+        listContainer.innerHTML = `<div class="req-min-list">${rows.map(req => {
+            const st = req.status || "New";
+            const badgeCls = "badge-" + st.toLowerCase().replace(/\s+/g, "-");
+            const waNum = String(req.mobile || "").replace(/[+\s]/g, "");
+            return `
+            <div class="req-min-card ${st === "New" ? "is-new" : ""}" id="reqCard-${req.row_index}">
+                <div class="req-min-top">
+                    <div class="req-min-title">
+                        <strong>${escapeHtml(req.name)}</strong>
+                        <span class="badge badge-neutral">${escapeHtml(req.service)}</span>
+                        <span class="badge ${badgeCls}" id="reqBadge-${req.row_index}">${escapeHtml(st)}</span>
+                    </div>
+                    <span class="form-help" style="margin:0;">${escapeHtml(req.timestamp)}</span>
+                </div>
+                <div class="req-min-sub">
+                    ${req.email ? `<a href="mailto:${escapeHtml(req.email)}" style="color:var(--accent-start);">${escapeHtml(req.email)}</a>` : ""}
+                    ${req.mobile ? `<a href="tel:${escapeHtml(req.mobile)}">${escapeHtml(req.mobile)}</a>` : ""}
+                    ${(req.city && req.city !== "-") ? `<span>${escapeHtml(req.city)}, ${escapeHtml(req.country)}</span>` : ""}
+                </div>
+                <div class="req-min-msg">${escapeHtml(req.message)}</div>
+                <div class="req-min-foot">
+                    <div class="req-min-actions">
+                        ${req.email ? `<a href="mailto:${escapeHtml(req.email)}?subject=${encodeURIComponent("Re: " + (req.service || ""))}" class="btn btn-ghost btn-sm"><i class="fas fa-reply"></i> Reply</a>` : ""}
+                        ${waNum ? `<a href="https://wa.me/${escapeHtml(waNum)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm" style="color:var(--success);"><i class="fab fa-whatsapp"></i> WhatsApp</a>` : ""}
+                    </div>
+                    <div style="display:flex; gap:6px; align-items:center;">
+                        <select class="form-select req-status-select" data-row-index="${req.row_index}" style="width:auto; padding:5px 10px; font-size:12px;">
+                            ${statuses.map(opt => `<option value="${opt}"${opt === st ? " selected" : ""}>${opt}</option>`).join("")}
+                        </select>
+                        <button type="button" class="btn btn-danger btn-sm delete-req-btn" data-row-index="${req.row_index}" data-name="${escapeHtml(req.name)}" title="Delete Request Permanently">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>`;
+        }).join("")}</div>`;
+    }
+
+    async function loadRequests(force = false) {
+        if (force || NEEDS_HYDRATION) {
+            listContainer.innerHTML = '<div class="skeleton-stack"><div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div></div>';
+        }
+        const qs = new URLSearchParams({
+            q: CURRENT_FILTERS.q || "",
+            service: CURRENT_FILTERS.service || "all",
+            status: CURRENT_FILTERS.status || "all",
+            refresh: force ? "1" : "0"
+        });
+        try {
+            const res = await adminFetch(`/admin/api/requests?${qs.toString()}`, {
+                button: force ? refreshBtn : null,
+                loadingText: ""
+            });
+            showDynamicWarning(res.error || "");
+            renderRequests(res);
+        } catch (err) {
+            listContainer.innerHTML = `<div class="empty-state"><i class="fas fa-triangle-exclamation"></i><p>${escapeHtml(err.message)}</p></div>`;
+            showToast(err.message, "error");
+        }
+    }
+
+    async function loadVisitorWidget(force = false) {
+        const sub = document.getElementById("reqPageVisitorSub");
+        const box = document.getElementById("reqPageVisitorChart");
+        try {
+            const res = await adminFetch(`/admin/api/dashboard/visitors?refresh=${force ? "1" : "0"}`);
+            const vs = res.visitor_stats || {};
+            sub.textContent = `${vs.today_views ?? 0} today · ${vs.total_views ?? 0} total · avg ${vs.avg_views ?? 0}/day`;
+            const days = (vs.recent_days || []).slice(0, 7).reverse();
+            if (!days.length) {
+                box.innerHTML = '<div class="empty-state" style="padding:20px 10px;"><p>No visitor history yet.</p></div>';
+                return;
+            }
+            box.innerHTML = `<div class="visitor-simple-grid">${days.map(d => `
+                <div class="visitor-simple-day ${d.date === vs.today ? "is-today" : ""}" title="${escapeHtml(d.date)}: ${d.views} views">
+                    <span class="visitor-simple-num">${d.views}</span>
+                    <div class="visitor-simple-bar-wrap">
+                        <div class="visitor-simple-bar" style="height: ${d.pct}%;"></div>
+                    </div>
+                    <span class="visitor-simple-date">${escapeHtml(d.short_date || d.date)}</span>
+                </div>
+            `).join("")}</div>`;
+        } catch (err) {
+            sub.textContent = "Unable to load";
+            box.innerHTML = `<div class="alert alert-warning" style="margin-bottom:0;"><span>${escapeHtml(err.message)}</span></div>`;
+        }
+    }
+
+    if (NEEDS_HYDRATION) loadRequests(false);
+    loadVisitorWidget(false);
+
+    if (refreshBtn) {
+        refreshBtn.addEventListener("click", () => {
+            loadRequests(true);
+            loadVisitorWidget(true);
+        });
+    }
+
+    listContainer.addEventListener("change", async function (e) {
+        const select = e.target.closest(".req-status-select");
+        if (!select) return;
+        const rowIdx = select.dataset.rowIndex;
+        const nextStatus = select.value;
+        select.disabled = true;
+        try {
+            const res = await adminFetch(`/admin/api/requests/${encodeURIComponent(rowIdx)}/status`, {
+                method: "POST",
+                body: JSON.stringify({ status: nextStatus })
+            });
+            const badge = document.getElementById(`reqBadge-${rowIdx}`);
+            if (badge) {
+                badge.textContent = nextStatus;
+                badge.className = "badge badge-" + nextStatus.toLowerCase().replace(/\s+/g, "-");
+            }
+            const card = document.getElementById(`reqCard-${rowIdx}`);
+            if (card) card.classList.toggle("is-new", nextStatus === "New");
+            showToast(res.message);
+        } catch (err) {
+            showToast(err.message, "error");
+        } finally {
+            select.disabled = false;
+        }
+    });
+
+    listContainer.addEventListener("click", async function (e) {
+        const delBtn = e.target.closest(".delete-req-btn");
+        if (!delBtn) return;
+        const ok = await showConfirmModal({
+            title: "Delete Service Request?",
+            message: `Permanently delete the message from "${delBtn.dataset.name || "this visitor"}" from Google Sheets?`,
+            confirmText: "Delete Forever",
+            variant: "danger"
+        });
+        if (!ok) return;
+        try {
+            await adminFetch(`/admin/api/requests/${encodeURIComponent(delBtn.dataset.rowIndex)}`, {
+                method: "DELETE",
+                button: delBtn,
+                loadingText: ""
+            });
+            showToast("Service request deleted permanently.");
+            await loadRequests(false);
+        } catch (err) {
+            showToast(err.message, "error");
+        }
+    });
+});
+</script>
+{% endblock %}

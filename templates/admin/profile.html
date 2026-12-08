@@ -1,0 +1,471 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Profile{% endblock %}
+{% block page_title %}Profile Management{% endblock %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-ghost btn-sm" id="refreshProfileBtn" title="Sync from Google Sheets">
+    <i class="fas fa-rotate"></i> <span class="topbar-btn-label">Refresh</span>
+</button>
+{% endblock %}
+
+{% block content %}
+<div class="editor-grid">
+    <form class="panel-card" id="profileForm">
+        <div class="panel-header">
+            <div>
+                <div class="panel-title">Personal &amp; Brand Profile</div>
+                <div class="form-help">Changes sync directly to your Hero, About, Resume, Contact, and Footer sections.</div>
+            </div>
+        </div>
+
+        <div class="profile-banner-card">
+            <div class="profile-avatar-ring">
+                <img src="{{ profile.profile_image_url or empty_image_url }}" alt="Profile preview" id="profImgPreview">
+            </div>
+            <div style="flex:1; min-width:220px;">
+                <label class="form-label" for="profImage">Profile Photo URL (Google Drive shareable link supported)</label>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <input type="text" id="profImage" class="form-input" style="flex:1; min-width:200px;" value="{{ profile.profile_image_url }}" placeholder="Paste Google Drive link or direct image URL">
+                    <button type="button" class="btn btn-secondary btn-sm" id="profImageUploadBtn">
+                        <i class="fas fa-upload"></i> Upload
+                    </button>
+                </div>
+                <div class="form-help">
+                    {% if has_external_storage %}
+                    <span class="badge badge-connected">Cloudinary Active</span> Uploads auto-optimize (WebP/AVIF) on Cloudinary CDN. Google Drive links also supported.
+                    {% else %}
+                    Cloudinary keys not set in <code>.env</code> — uploads save locally, or paste a Google Drive share link.
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="form-section-title">1. Identity &amp; Hero Intro</div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="profFullName">Full Name *</label>
+                <div class="input-icon-wrap">
+                    <i class="fas fa-user"></i>
+                    <input type="text" id="profFullName" class="form-input" value="{{ profile.full_name }}" required>
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="profTitle">Professional Title</label>
+                <div class="input-icon-wrap">
+                    <i class="fas fa-id-badge"></i>
+                    <input type="text" id="profTitle" class="form-input" value="{{ profile.professional_title }}">
+                </div>
+            </div>
+            <div class="form-group full">
+                <label class="form-label" for="profIntro">Short Introduction (Hero Subtitle)</label>
+                <textarea id="profIntro" class="form-textarea" rows="2" placeholder="One crisp sentence summarizing what you build...">{{ profile.short_intro }}</textarea>
+            </div>
+        </div>
+
+        <div class="form-section-title">2. About Me Section</div>
+        <div class="form-grid">
+            <div class="form-group full">
+                <label class="form-label" for="profAboutHeading">About Heading</label>
+                <input type="text" id="profAboutHeading" class="form-input" value="{{ profile.about_heading }}">
+            </div>
+            <div class="form-group full">
+                <label class="form-label" for="profAboutDesc">About Description (leave a blank line between paragraphs)</label>
+                <textarea id="profAboutDesc" class="form-textarea" rows="6">{{ profile.about_description }}</textarea>
+            </div>
+        </div>
+
+        <div class="form-section-title">3. Contact &amp; Resume</div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="profEmail">Contact Email</label>
+                <div class="input-icon-wrap">
+                    <i class="fas fa-envelope"></i>
+                    <input type="email" id="profEmail" class="form-input" value="{{ profile.email }}">
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="profPhone">Phone Number</label>
+                <div class="input-icon-wrap">
+                    <i class="fas fa-phone"></i>
+                    <input type="text" id="profPhone" class="form-input" value="{{ profile.phone }}" placeholder="+91 ...">
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="profLocation">Location</label>
+                <div class="input-icon-wrap">
+                    <i class="fas fa-location-dot"></i>
+                    <input type="text" id="profLocation" class="form-input" value="{{ profile.location }}">
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="profResume">Resume PDF URL (Upload PDF or paste Google Drive link)</label>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <div class="input-icon-wrap" style="flex:1; min-width:200px;">
+                        <i class="fas fa-file-pdf"></i>
+                        <input type="text" id="profResume" class="form-input" value="{{ profile.resume_url }}" placeholder="https://drive.google.com/file/d/.../view">
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" id="resumeUploadBtn">
+                        <i class="fas fa-upload"></i> Upload PDF
+                    </button>
+                </div>
+                <div class="form-help">
+                    {% if has_external_storage %}
+                    PDF uploads host on Cloudinary. Google Drive share links also auto-convert to direct download.
+                    {% else %}
+                    Google Drive PDF share links auto-convert to direct download links.
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="form-section-title">4. Social Links</div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="profGithub">GitHub URL</label>
+                <div class="input-icon-wrap">
+                    <i class="fab fa-github"></i>
+                    <input type="url" id="profGithub" class="form-input" value="{{ profile.github_url }}" placeholder="https://github.com/...">
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="profLinkedin">LinkedIn URL</label>
+                <div class="input-icon-wrap">
+                    <i class="fab fa-linkedin"></i>
+                    <input type="url" id="profLinkedin" class="form-input" value="{{ profile.linkedin_url }}" placeholder="https://linkedin.com/in/...">
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="profKaggle">Kaggle URL</label>
+                <div class="input-icon-wrap">
+                    <i class="fab fa-kaggle"></i>
+                    <input type="url" id="profKaggle" class="form-input" value="{{ profile.kaggle_url }}" placeholder="https://kaggle.com/...">
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="profTwitter">X / Twitter URL</label>
+                <div class="input-icon-wrap">
+                    <i class="fa-brands fa-x-twitter"></i>
+                    <input type="url" id="profTwitter" class="form-input" value="{{ profile.twitter_url }}" placeholder="https://x.com/...">
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-top:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <label class="form-label" style="margin:0;">Other Social Links (Optional)</label>
+                <button type="button" class="btn btn-secondary btn-sm" id="addSocialRowBtn">
+                    <i class="fas fa-plus"></i> Add Link
+                </button>
+            </div>
+            <div id="extraSocialsContainer"></div>
+        </div>
+
+        <div style="margin-top:20px; padding-top:16px; border-top:1px solid var(--border-subtle);">
+            <button type="submit" class="btn btn-primary btn-block" id="saveProfileBtn">
+                <i class="fas fa-floppy-disk"></i> Save Changes
+            </button>
+        </div>
+    </form>
+
+    <div class="sticky-preview">
+        <div class="panel-card">
+            <div class="panel-header">
+                <div>
+                    <div class="panel-title">Live Website Preview</div>
+                    <div class="form-help">Exact preview matching your public ShubCodeX site</div>
+                </div>
+                <span class="badge badge-published">Live Sync</span>
+            </div>
+
+            <div class="browser-mockup">
+                <div class="browser-bar">
+                    <div class="browser-dots"><span></span><span></span><span></span></div>
+                    <div class="browser-url">shubcodex / #hero</div>
+                    <span style="font-size:11px; color:var(--text-muted);">ShubCodeX</span>
+                </div>
+
+                <div class="preview-mode-tabs">
+                    <button type="button" class="preview-mode-tab active" data-preview-tab="hero">Hero</button>
+                    <button type="button" class="preview-mode-tab" data-preview-tab="about">About Me</button>
+                    <button type="button" class="preview-mode-tab" data-preview-tab="contact">Contact &amp; Socials</button>
+                </div>
+
+                <div class="live-site-viewport">
+                    <div id="previewPaneHero">
+                        <div class="live-hero-content">
+                            <div>
+                                <h2 class="live-hero-title">Hello, I'm <span id="heroPreviewName">{{ profile.full_name }}</span></h2>
+                                <p class="live-hero-subtitle" id="heroPreviewIntro">{{ profile.short_intro }}</p>
+                                <div class="live-hero-btns">
+                                    <span class="live-btn-primary">Explore My Work</span>
+                                    <span class="live-btn-outline">Download CV</span>
+                                </div>
+                            </div>
+                            <div class="live-hero-image-box">
+                                <div class="live-hero-image-bg"></div>
+                                <img src="{{ profile.profile_image_url }}" alt="Hero preview" id="heroPreviewImg">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="previewPaneAbout" style="display:none;">
+                        <h3 class="live-about-heading" id="aboutPreviewHeading">{{ profile.about_heading }}</h3>
+                        <div class="live-about-paras" id="aboutPreviewBody"></div>
+                    </div>
+
+                    <div id="previewPaneContact" style="display:none;">
+                        <h3 class="live-about-heading">Let's Connect</h3>
+                        <div style="margin-top:8px;">
+                            <div class="live-contact-item">
+                                <i class="fas fa-envelope"></i>
+                                <span id="heroPreviewEmail">{{ profile.email }}</span>
+                            </div>
+                            <div class="live-contact-item" id="heroPreviewLocWrap" style="{{ '' if profile.location else 'display:none;' }}">
+                                <i class="fas fa-map-marker-alt"></i>
+                                <span id="heroPreviewLoc">{{ profile.location }}</span>
+                            </div>
+                            <div class="live-contact-item" id="heroPreviewPhoneWrap" style="{{ '' if profile.phone else 'display:none;' }}">
+                                <i class="fas fa-phone"></i>
+                                <span id="heroPreviewPhone">{{ profile.phone }}</span>
+                            </div>
+                        </div>
+                        <div class="live-social-row" id="heroPreviewSocials"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const NEEDS_HYDRATION = {{ 'true' if needs_hydration else 'false' }};
+    const refreshBtn = document.getElementById("refreshProfileBtn");
+    const initialExtraSocials = {{ profile.other_social_links | tojson }};
+    const extraContainer = document.getElementById("extraSocialsContainer");
+    const form = document.getElementById("profileForm");
+
+    const imgInput = document.getElementById("profImage");
+    const imgPreview = document.getElementById("profImgPreview");
+    const heroImg = document.getElementById("heroPreviewImg");
+
+    function createSocialRow(item = {}) {
+        const row = document.createElement("div");
+        row.className = "extra-social-row";
+        row.innerHTML = `
+            <input type="text" class="form-input extra-label" placeholder="Label (e.g. YouTube)" value="${(item.label || "").replace(/"/g, "&quot;")}">
+            <input type="text" class="form-input extra-icon" placeholder="Icon (fab fa-youtube)" value="${(item.icon || "fas fa-link").replace(/"/g, "&quot;")}">
+            <input type="url" class="form-input extra-url" placeholder="https://..." value="${(item.url || "").replace(/"/g, "&quot;")}">
+            <button type="button" class="btn btn-danger btn-sm remove-social-btn" title="Remove"><i class="fas fa-trash"></i></button>
+        `;
+        row.querySelectorAll("input").forEach(inp => inp.addEventListener("input", updatePreview));
+        row.querySelector(".remove-social-btn").addEventListener("click", async () => {
+            const ok = await showConfirmModal({
+                title: "Remove Social Link?",
+                message: "Remove this extra social profile link?",
+                confirmText: "Remove",
+                variant: "danger"
+            });
+            if (ok) {
+                row.remove();
+                updatePreview();
+            }
+        });
+        extraContainer.appendChild(row);
+    }
+
+    (initialExtraSocials || []).forEach(createSocialRow);
+    document.getElementById("addSocialRowBtn").addEventListener("click", () => createSocialRow({}));
+
+    function collectExtraSocials() {
+        const rows = [];
+        extraContainer.querySelectorAll(".extra-social-row").forEach(row => {
+            const label = row.querySelector(".extra-label").value.trim() || "Link";
+            const icon = row.querySelector(".extra-icon").value.trim() || "fas fa-link";
+            const url = row.querySelector(".extra-url").value.trim();
+            if (url) rows.push({ label, icon, url });
+        });
+        return rows;
+    }
+
+    // Preview tabs (Hero / About Me / Contact & Socials)
+    document.querySelectorAll("[data-preview-tab]").forEach(tabBtn => {
+        tabBtn.addEventListener("click", () => {
+            document.querySelectorAll("[data-preview-tab]").forEach(b => b.classList.remove("active"));
+            tabBtn.classList.add("active");
+            const target = tabBtn.getAttribute("data-preview-tab");
+            document.getElementById("previewPaneHero").style.display = target === "hero" ? "block" : "none";
+            document.getElementById("previewPaneAbout").style.display = target === "about" ? "block" : "none";
+            document.getElementById("previewPaneContact").style.display = target === "contact" ? "block" : "none";
+            const urlBar = document.querySelector(".browser-url");
+            if (urlBar) urlBar.textContent = "shubcodex / #" + target;
+        });
+    });
+
+    function updatePreview() {
+        const rawImg = imgInput.value.trim();
+        const convertedImg = (window.normalizeDriveImageUrl ? window.normalizeDriveImageUrl(rawImg) : rawImg) || window.EMPTY_IMAGE_PLACEHOLDER;
+        imgPreview.src = convertedImg;
+        heroImg.src = convertedImg;
+
+        document.getElementById("heroPreviewName").textContent = document.getElementById("profFullName").value.trim() || "Your Name";
+        document.getElementById("heroPreviewIntro").textContent = document.getElementById("profIntro").value.trim();
+        document.getElementById("aboutPreviewHeading").textContent = document.getElementById("profAboutHeading").value.trim() || "About Heading";
+
+        const aboutText = document.getElementById("profAboutDesc").value.trim();
+        const aboutParas = aboutText ? aboutText.split(/\n\s*\n/).filter(Boolean) : [];
+        document.getElementById("aboutPreviewBody").innerHTML = aboutParas.map(p => {
+            const safe = p.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+            return `<p>${safe}</p>`;
+        }).join("");
+
+        document.getElementById("heroPreviewEmail").textContent = document.getElementById("profEmail").value.trim();
+
+        const loc = document.getElementById("profLocation").value.trim();
+        document.getElementById("heroPreviewLoc").textContent = loc;
+        document.getElementById("heroPreviewLocWrap").style.display = loc ? "flex" : "none";
+
+        const phone = document.getElementById("profPhone").value.trim();
+        document.getElementById("heroPreviewPhone").textContent = phone;
+        document.getElementById("heroPreviewPhoneWrap").style.display = phone ? "flex" : "none";
+
+        const socialsBox = document.getElementById("heroPreviewSocials");
+        const pills = [];
+        const base = [
+            { url: document.getElementById("profGithub").value.trim(), icon: "fab fa-github", label: "GitHub" },
+            { url: document.getElementById("profLinkedin").value.trim(), icon: "fab fa-linkedin", label: "LinkedIn" },
+            { url: document.getElementById("profKaggle").value.trim(), icon: "fab fa-kaggle", label: "Kaggle" },
+            { url: document.getElementById("profTwitter").value.trim(), icon: "fa-brands fa-x-twitter", label: "X" },
+        ];
+        base.concat(collectExtraSocials()).forEach(s => {
+            if (s.url) {
+                pills.push(`<span class="live-social-circle" title="${s.label.replace(/"/g, "&quot;")}"><i class="${s.icon.replace(/"/g, "&quot;")}"></i></span>`);
+            }
+        });
+        socialsBox.innerHTML = pills.join("");
+    }
+
+    form.querySelectorAll("input, textarea").forEach(el => el.addEventListener("input", updatePreview));
+    updatePreview();
+
+    async function hydrateProfile(force = false) {
+        try {
+            const res = await adminFetch(`/admin/api/profile?refresh=${force ? "1" : "0"}`, {
+                button: force ? refreshBtn : null,
+                loadingText: ""
+            });
+            showDynamicWarning(res.warning || "");
+            const p = res.profile || {};
+            document.getElementById("profFullName").value = p.full_name || "";
+            document.getElementById("profTitle").value = p.professional_title || "";
+            document.getElementById("profIntro").value = p.short_intro || "";
+            document.getElementById("profAboutHeading").value = p.about_heading || "";
+            document.getElementById("profAboutDesc").value = p.about_description || "";
+            document.getElementById("profEmail").value = p.email || "";
+            document.getElementById("profPhone").value = p.phone || "";
+            document.getElementById("profLocation").value = p.location || "";
+            document.getElementById("profResume").value = p.resume_url || "";
+            imgInput.value = p.profile_image_url || "";
+            document.getElementById("profGithub").value = p.github_url || "";
+            document.getElementById("profLinkedin").value = p.linkedin_url || "";
+            document.getElementById("profKaggle").value = p.kaggle_url || "";
+            document.getElementById("profTwitter").value = p.twitter_url || "";
+            extraContainer.innerHTML = "";
+            (p.other_social_links || []).forEach(createSocialRow);
+            updatePreview();
+        } catch (err) {
+            showToast(err.message, "error");
+        }
+    }
+
+    if (NEEDS_HYDRATION) hydrateProfile(false);
+    if (refreshBtn) refreshBtn.addEventListener("click", () => hydrateProfile(true));
+
+    const profImageUploadBtn = document.getElementById("profImageUploadBtn");
+    if (profImageUploadBtn) {
+        profImageUploadBtn.addEventListener("click", function () {
+            openUploadModal({
+                title: "Profile Photo",
+                subtitle: "Upload a new photo or pick one from Media Library (PNG, JPG, WebP, GIF, SVG · Max 5 MB)",
+                accept: "image/*",
+                multiple: false,
+                endpoint: "/admin/api/images/upload",
+                fieldName: "image",
+                mediaKind: "image",
+                onUploaded: function (results) {
+                    const res = results && results[0];
+                    if (!res || !res.url) return;
+                    imgInput.value = res.url;
+                    updatePreview();
+                    showToast(res.fromLibrary ? "Profile photo selected from Media Library!" : (res.warning ? `Uploaded locally (${res.warning})` : "Profile image uploaded to Cloudinary!"));
+                }
+            });
+        });
+    }
+
+    const resumeUploadBtn = document.getElementById("resumeUploadBtn");
+    if (resumeUploadBtn) {
+        resumeUploadBtn.addEventListener("click", function () {
+            openUploadModal({
+                title: "Resume PDF",
+                subtitle: "Upload a new Resume PDF or pick one from Media Library (.pdf · Max 5 MB)",
+                accept: ".pdf,application/pdf",
+                multiple: false,
+                endpoint: "/admin/api/files/upload",
+                fieldName: "file",
+                mediaKind: "pdf",
+                onUploaded: function (results) {
+                    const res = results && results[0];
+                    if (!res || !res.url) return;
+                    document.getElementById("profResume").value = res.url;
+                    updatePreview();
+                    showToast(res.fromLibrary ? "Resume PDF selected from Media Library!" : (res.warning ? `Uploaded locally (${res.warning})` : "Resume PDF uploaded to Cloudinary!"));
+                }
+            });
+        });
+    }
+
+    async function saveProfile(triggerBtn) {
+        const btn = document.getElementById("saveProfileBtn");
+        if (btn && btn !== triggerBtn) btn.disabled = true;
+        try {
+            const payload = {
+                full_name: document.getElementById("profFullName").value.trim(),
+                professional_title: document.getElementById("profTitle").value.trim(),
+                short_intro: document.getElementById("profIntro").value.trim(),
+                about_heading: document.getElementById("profAboutHeading").value.trim(),
+                about_description: document.getElementById("profAboutDesc").value.trim(),
+                email: document.getElementById("profEmail").value.trim(),
+                phone: document.getElementById("profPhone").value.trim(),
+                location: document.getElementById("profLocation").value.trim(),
+                resume_url: document.getElementById("profResume").value.trim(),
+                profile_image_url: imgInput.value.trim(),
+                github_url: document.getElementById("profGithub").value.trim(),
+                linkedin_url: document.getElementById("profLinkedin").value.trim(),
+                kaggle_url: document.getElementById("profKaggle").value.trim(),
+                twitter_url: document.getElementById("profTwitter").value.trim(),
+                other_social_links: collectExtraSocials(),
+            };
+            const res = await adminFetch("/admin/api/profile", {
+                method: "POST",
+                button: triggerBtn || btn,
+                loadingText: "Saving...",
+                body: JSON.stringify(payload)
+            });
+            showToast(res.message);
+        } catch (err) {
+            showToast(err.message, "error");
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        saveProfile(document.getElementById("saveProfileBtn"));
+    });
+});
+</script>
+{% endblock %}

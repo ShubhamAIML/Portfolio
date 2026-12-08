@@ -1,0 +1,1466 @@
+"""Comprehensive test suite for ShubCodeX Portfolio CMS."""
+
+from __future__ import annotations
+
+import copy
+import io
+import os
+import re
+from typing import Any, Dict, List
+import pytest
+
+from app import create_app
+from services.google_sheets import SheetsServiceError
+
+
+class FakeWorksheet:
+    """In-memory mock of a gspread Worksheet."""
+
+    def __init__(self, title: str, rows: List[List[str]] | None = None):
+        self.title = title
+        self.rows: List[List[str]] = copy.deepcopy(rows) if rows else []
+
+    def get_all_values(self) -> List[List[str]]:
+        return copy.deepcopy(self.rows)
+
+    def row_values(self, row_idx: int) -> List[str]:
+        if 1 <= row_idx <= len(self.rows):
+            return copy.deepcopy(self.rows[row_idx - 1])
+        return []
+
+    def append_row(self, values: List[str], value_input_option: str = "RAW") -> None:
+        self.rows.append(list(values))
+
+    def update_cell(self, row_idx: int, col_idx: int, val: Any) -> None:
+        while len(self.rows) < row_idx:
+            self.rows.append([])
+        while len(self.rows[row_idx - 1]) < col_idx:
+            self.rows[row_idx - 1].append("")
+        self.rows[row_idx - 1][col_idx - 1] = str(val)
+
+    def update(self, range_name: str, values: List[List[Any]], value_input_option: str = "RAW") -> None:
+        m = re.match(r"^[A-Z]+(\d+):", range_name)
+        start_row = int(m.group(1)) if m else 1
+        for offset, row_vals in enumerate(values):
+            idx = start_row - 1 + offset
+            while len(self.rows) <= idx:
+                self.rows.append([])
+            self.rows[idx] = [str(v) for v in row_vals]
+
+    def clear(self) -> None:
+        self.rows = []
+
+    def delete_rows(self, start_index: int, end_index: int | None = None) -> None:
+        end_idx = end_index if end_index is not None else start_index
+        del self.rows[start_index - 1 : end_idx]
+
+
+class FakeSheetsClient:
+    """In-memory drop-in replacement for GoogleSheetsClient in tests."""
+
+    def __init__(self, fail_reads: bool = False):
+        self.fail_reads = fail_reads
+        self.worksheets: Dict[str, FakeWorksheet] = {
+            "Visitors": FakeWorksheet("Visitors", [["Date", "Views"]]),
+            "Contacts": FakeWorksheet(
+                "Contacts",
+                [["Timestamp", "Name", "Email", "Service", "Mobile", "Message", "IP", "City", "Country", "Email Sent", "Status"]],
+            ),
+        }
+
+    def is_cms_configured(self) -> bool:
+        return True
+
+    def get_service_account_email(self) -> str:
+        return "cms@example.iam.gserviceaccount.com"
+
+    def reset_client(self) -> None:
+        pass
+
+    def get_primary_sheet(self, sheet_id: str) -> FakeWorksheet:
+        if self.fail_reads:
+            raise SheetsServiceError("Simulated Google Sheets outage.")
+        if "fJ_" in sheet_id:
+            return self.worksheets["Visitors"]
+        return self.worksheets["Contacts"]
+
+    def test_connection(self) -> Dict[str, Any]:
+        if self.fail_reads:
+            return {
+                "connected": False,
+                "status": "error",
+                "message": "Simulated Google Sheets outage.",
+                "service_account_email": "cms@example.iam.gserviceaccount.com",
+                "worksheets": [],
+                "checked_at": "2026-01-01 00:00:00 UTC",
+            }
+        return {
+            "connected": True,
+            "status": "connected",
+            "message": "Connected to mock Google Sheets.",
+            "service_account_email": "cms@example.iam.gserviceaccount.com",
+            "worksheets": list(self.worksheets.keys()),
+            "checked_at": "2026-01-01 00:00:00 UTC",
+        }
+
+    def ensure_worksheet(self, worksheet_name: str, headers: List[str], check_headers: bool = True) -> FakeWorksheet:
+        if self.fail_reads:
+            raise SheetsServiceError("Simulated Google Sheets outage.")
+        if worksheet_name not in self.worksheets:
+            ws = FakeWorksheet(worksheet_name, [headers])
+            self.worksheets[worksheet_name] = ws
+        elif not self.worksheets[worksheet_name].rows:
+            self.worksheets[worksheet_name].append_row(headers)
+        return self.worksheets[worksheet_name]
+
+    def get_all_records(self, worksheet_name: str, headers: List[str], create_if_missing: bool = False) -> List[Dict[str, str]]:
+        if self.fail_reads:
+            raise SheetsServiceError("Simulated Google Sheets outage.")
+        if worksheet_name not in self.worksheets:
+            if create_if_missing:
+                self.ensure_worksheet(worksheet_name, headers)
+            else:
+                return []
+        values = self.worksheets[worksheet_name].get_all_values()
+        if not values:
+            return []
+        sheet_headers = values[0]
+        out = []
+        for row in values[1:]:
+            if not any(c.strip() for c in row):
+                continue
+            padded = list(row) + [""] * max(0, len(sheet_headers) - len(row))
+            out.append({sheet_headers[i]: padded[i] for i in range(len(sheet_headers))})
+        return out
+
+    def append_record(self, worksheet_name: str, headers: List[str], row_values: List[str]) -> None:
+        ws = self.ensure_worksheet(worksheet_name, headers)
+        ws.append_row(row_values)
+
+    def update_record_by_id(self, worksheet_name: str, headers: List[str], id_field: str, target_id: str, row_values: List[str]) -> bool:
+        ws = self.ensure_worksheet(worksheet_name, headers)
+        values = ws.get_all_values()
+        if not values or id_field not in values[0]:
+            return False
+        id_col = values[0].index(id_field)
+        for row_num, row in enumerate(values[1:], start=2):
+            if id_col < len(row) and row[id_col].strip() == target_id.strip():
+                ws.update(f"A{row_num}:ZZ{row_num}", [row_values])
+                return True
+        return False
+
+    def upsert_singleton(self, worksheet_name: str, headers: List[str], key_field: str, key_value: str, row_values: List[str]) -> None:
+        if not self.update_record_by_id(worksheet_name, headers, key_field, key_value, row_values):
+            self.append_record(worksheet_name, headers, row_values)
+
+    def replace_all_rows(self, worksheet_name: str, headers: List[str], rows: List[List[str]]) -> None:
+        ws = self.ensure_worksheet(worksheet_name, headers)
+        ws.clear()
+        ws.append_row(headers)
+        for r in rows:
+            ws.append_row(r)
+
+    def delete_record_by_id(self, worksheet_name: str, headers: List[str], id_field: str, target_id: str) -> bool:
+        ws = self.ensure_worksheet(worksheet_name, headers)
+        values = ws.get_all_values()
+        if not values or id_field not in values[0]:
+            return False
+        id_col = values[0].index(id_field)
+        for row_num, row in enumerate(values[1:], start=2):
+            if id_col < len(row) and row[id_col].strip() == target_id.strip():
+                ws.delete_rows(row_num)
+                return True
+        return False
+
+
+@pytest.fixture()
+def app_ctx(tmp_path):
+    app = create_app(
+        {
+            "TESTING": True,
+            "FLASK_SECRET_KEY": "test-secret-key",
+            "ADMIN_EMAIL": "skshivam771@gmail.com",
+            "ADMIN_PASSWORD": "SuperSecureTestPassword123!",
+            "MAIL_USERNAME": "test@example.com",
+            "MAIL_SUPPRESS_SEND": True,
+            "PUBLIC_SNAPSHOT_PATH": str(tmp_path / "public_cache.json"),
+            "UPLOAD_FOLDER": str(tmp_path / "uploads"),
+            "LOGIN_MAX_ATTEMPTS": 3,
+            "LOGIN_LOCKOUT_SECONDS": 60,
+        }
+    )
+
+    fake_sheets = FakeSheetsClient()
+    for key in (
+        "project_service",
+        "ongoing_projects_service",
+        "profile_service",
+        "skills_service",
+        "experience_service",
+        "education_service",
+        "services_cms_service",
+        "settings_service",
+        "analytics_service",
+    ):
+        app.extensions[key].sheets = fake_sheets
+    app.extensions["sheets_client"] = fake_sheets
+    return app, fake_sheets
+
+
+def _extract_csrf(html: str) -> str:
+    m = re.search(r'<meta name="csrf-token" content="([^"]+)"', html)
+    assert m, "CSRF meta tag not found in HTML"
+    return m.group(1)
+
+
+def _login_admin(client, password: str = "SuperSecureTestPassword123!"):
+    resp = client.get("/admin")
+    assert resp.status_code == 200
+    login_html = resp.get_data(as_text=True)
+    assert "skshivam771@gmail.com" not in login_html
+    csrf = _extract_csrf(login_html)
+    login_resp = client.post(
+        "/admin",
+        data={
+            "csrf_token": csrf,
+            "email": "skshivam771@gmail.com",
+            "password": password,
+        },
+        follow_redirects=False,
+    )
+    return login_resp, csrf
+
+
+def _seed_sample_test_records(client, csrf: str) -> None:
+    """Populate mock Google Sheets via admin APIs (codebase contains zero hardcoded portfolio text)."""
+    headers = {"X-CSRF-Token": csrf}
+    client.post("/admin/api/profile", headers=headers, json={
+        "full_name": "Test Developer",
+        "about_heading": "AI Developer",
+        "about_description": "Building ML systems.",
+        "email": "test@example.com",
+        "resume_url": "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz12345/view",
+    })
+    for pid, title, feat in [
+        ("1", "Alpha Vision", True),
+        ("2", "Beta Classifier", True),
+        ("5", "Epsilon Agent", True),
+    ]:
+        client.post("/admin/api/projects", headers=headers, json={
+            "id": pid,
+            "title": title,
+            "short_description": f"{title} summary",
+            "category": "machine-learning",
+            "status": "published",
+            "featured": feat,
+        })
+    for idx in range(1, 4):
+        client.post("/admin/api/skills", headers=headers, json={
+            "id": f"skill-{idx}",
+            "name": f"Skill {idx}",
+            "category": "Machine Learning",
+            "proficiency": 80 + idx,
+            "display_order": idx,
+            "status": "published",
+        })
+    client.post("/admin/api/education", headers=headers, json={
+        "id": "edu-1",
+        "degree": "B.Tech AI",
+        "institution": "Test Institute",
+        "start_date": "2020",
+        "end_date": "2024",
+        "status": "published",
+    })
+    client.post("/admin/api/education", headers=headers, json={
+        "id": "edu-2",
+        "degree": "M.Tech ML",
+        "institution": "Test University",
+        "start_date": "2024",
+        "end_date": "2026",
+        "status": "published",
+    })
+    client.post("/admin/api/ongoing", headers=headers, json={
+        "id": "ong-1",
+        "title": "Ongoing One",
+        "status": "published",
+        "display_order": 1,
+    })
+    client.post("/admin/api/ongoing", headers=headers, json={
+        "id": "ong-2",
+        "title": "Ongoing Two",
+        "status": "published",
+        "display_order": 2,
+    })
+    client.post("/admin/api/ongoing", headers=headers, json={
+        "id": "ong-3",
+        "title": "RAG Knowledge Assistant",
+        "description": "RAG pipeline",
+        "technologies": ["RAG", "LangChain", "Python"],
+        "status": "published",
+        "display_order": 3,
+    })
+
+
+def test_public_pages_and_visitor_tracking(app_ctx):
+    app, fake_sheets = app_ctx
+    client = app.test_client()
+
+    home = client.get("/")
+    assert home.status_code == 200
+    html = home.get_data(as_text=True)
+    assert "ShubCodeX" in html
+    assert 'id="main-projects-grid"' in html
+    assert 'id="contactForm"' in html
+    # Visitor logged once in fake sheet
+    assert len(fake_sheets.worksheets["Visitors"].rows) == 2
+
+    projects_page = client.get("/projects")
+    assert projects_page.status_code == 200
+    assert 'id="all-projects-grid"' in projects_page.get_data(as_text=True)
+
+
+def test_contact_form_and_email_preservation(app_ctx, monkeypatch):
+    app, fake_sheets = app_ctx
+    client = app.test_client()
+    sent_emails = []
+
+    monkeypatch.setattr(app.extensions["mail"], "send", lambda msg: sent_emails.append(msg))
+    resp = client.post(
+        "/contact",
+        data={
+            "name": "Alice",
+            "email": "alice@example.com",
+            "service": "AI Model Development",
+            "mobileNumber": "+919876543210",
+            "message": "Need an ML pipeline.",
+        },
+    )
+    assert resp.status_code == 200
+    assert resp.get_json()["status"] == "success"
+    assert len(fake_sheets.worksheets["Contacts"].rows) == 2
+    assert len(sent_emails) == 2
+
+
+def test_admin_auth_protection_and_throttling(app_ctx):
+    app, _ = app_ctx
+    client = app.test_client()
+
+    # Unauthenticated dashboard & APIs blocked
+    assert client.get("/admin/dashboard").status_code == 302
+    assert client.get("/admin/projects").status_code == 302
+    api_unauth = client.get("/admin/api/projects")
+    assert api_unauth.status_code == 401
+    post_unauth = client.post("/admin/api/projects", json={"title": "Hack"})
+    assert post_unauth.status_code == 401
+
+    # Invalid password rejected & throttled after 3 attempts
+    for _ in range(3):
+        bad, _ = _login_admin(client, password="wrong-password")
+        assert bad.status_code == 401
+    throttled, _ = _login_admin(client, password="SuperSecureTestPassword123!")
+    assert throttled.status_code == 429
+
+    # Valid login on fresh IP succeeds
+    good_resp = client.post(
+        "/admin",
+        headers={"X-Forwarded-For": "10.0.0.55"},
+        data={
+            "csrf_token": _extract_csrf(client.get("/admin").get_data(as_text=True)),
+            "email": "skshivam771@gmail.com",
+            "password": "SuperSecureTestPassword123!",
+        },
+        follow_redirects=False,
+    )
+    assert good_resp.status_code == 302
+    assert "/admin/dashboard" in good_resp.headers["Location"]
+
+    dash = client.get("/admin/dashboard")
+    assert dash.status_code == 200
+    assert "Dashboard Overview" in dash.get_data(as_text=True)
+
+
+def test_project_cms_lifecycle_and_public_privacy(app_ctx):
+    app, _ = app_ctx
+    client = app.test_client()
+
+    login_resp, _ = _login_admin(client)
+    assert login_resp.status_code == 302
+
+    dash_html = client.get("/admin/dashboard").get_data(as_text=True)
+    csrf = _extract_csrf(dash_html)
+
+    # Seed defaults first
+    seed_resp = client.post("/admin/api/sheets/seed", headers={"X-CSRF-Token": csrf}, json={"overwrite": False})
+    assert seed_resp.status_code == 200
+
+    # Create a DRAFT project
+    create_draft = client.post(
+        "/admin/api/projects",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "title": "Secret Draft LLM",
+            "short_description": "Internal draft project.",
+            "category": "nlp",
+            "categories": ["nlp", "generative-ai"],
+            "technologies": ["Python", "Transformers"],
+            "status": "draft",
+            "featured": True,
+        },
+    )
+    assert create_draft.status_code == 201
+    draft_id = create_draft.get_json()["project"]["id"]
+
+    # Public API MUST NOT return draft project
+    public_all = client.get("/api/projects").get_json()["projects"]
+    assert all(p["id"] != draft_id for p in public_all)
+    assert client.get(f"/api/projects/secret-draft-llm").status_code == 404
+
+    # Publish project -> appears publicly and in featured & category filter
+    pub_resp = client.put(
+        f"/admin/api/projects/{draft_id}",
+        headers={"X-CSRF-Token": csrf},
+        json={"status": "published", "featured": True},
+    )
+    assert pub_resp.status_code == 200
+
+    public_nlp = client.get("/api/projects?category=nlp").get_json()["projects"]
+    assert any(p["id"] == draft_id for p in public_nlp)
+    public_featured = client.get("/api/projects?featured=true").get_json()["projects"]
+    assert any(p["id"] == draft_id for p in public_featured)
+
+    # Archive project -> disappears publicly
+    arch_resp = client.post(f"/admin/api/projects/{draft_id}/archive", headers={"X-CSRF-Token": csrf})
+    assert arch_resp.status_code == 200
+    public_after_arch = client.get("/api/projects").get_json()["projects"]
+    assert all(p["id"] != draft_id for p in public_after_arch)
+
+    # Restore to published -> reappears
+    rest_resp = client.post(
+        f"/admin/api/projects/{draft_id}/restore",
+        headers={"X-CSRF-Token": csrf},
+        json={"status": "published"},
+    )
+    assert rest_resp.status_code == 200
+    public_after_rest = client.get("/api/projects").get_json()["projects"]
+    assert any(p["id"] == draft_id for p in public_after_rest)
+
+
+def test_sheets_outage_graceful_fallback_and_cms_modules(app_ctx):
+    app, fake_sheets = app_ctx
+    client = app.test_client()
+    _login_admin(client)
+    csrf = _extract_csrf(client.get("/admin/dashboard").get_data(as_text=True))
+
+    # Seed & populate public snapshot via API (no hardcoded text in codebase)
+    client.post("/admin/api/sheets/seed", headers={"X-CSRF-Token": csrf}, json={"overwrite": False})
+    _seed_sample_test_records(client, csrf)
+    assert client.get("/api/projects").status_code == 200
+
+    # Update Profile, Skills, Experience, Achievements, Services, Settings
+    assert client.post("/admin/api/profile", headers={"X-CSRF-Token": csrf}, json={
+        "full_name": "Shubham Kumar",
+        "location": "Bengaluru, India",
+    }).status_code == 200
+
+    assert client.post("/admin/api/skills", headers={"X-CSRF-Token": csrf}, json={
+        "name": "LangChain",
+        "category": "Generative AI",
+        "proficiency": 88,
+        "status": "published",
+    }).status_code == 201
+
+    assert client.post("/admin/api/experience", headers={"X-CSRF-Token": csrf}, json={
+        "company_name": "ShubCodeX Labs",
+        "job_title": "ML Architect",
+        "is_current": True,
+        "start_date": "2026",
+        "status": "published",
+    }).status_code == 201
+
+    assert client.post("/admin/api/education", headers={"X-CSRF-Token": csrf}, json={
+        "degree": "M.Tech AI",
+        "institution": "IIT Ropar",
+        "field_of_study": "Artificial Intelligence",
+        "start_date": "2024",
+        "end_date": "2025",
+        "status": "published",
+    }).status_code == 201
+
+    assert client.post("/admin/api/services", headers={"X-CSRF-Token": csrf}, json={
+        "title": "LLM Fine-Tuning",
+        "starting_price": "900",
+        "status": "active",
+    }).status_code == 201
+
+    assert client.post("/admin/api/settings", headers={"X-CSRF-Token": csrf}, json={
+        "site_title": "ShubCodeX AI Portfolio",
+        "default_project_limit": 3,
+    }).status_code == 200
+
+    # Simulate Sheets outage + clear memory cache -> public API still serves safe snapshot
+    fake_sheets.fail_reads = True
+    app.extensions["cache_service"].invalidate()
+
+    fallback_resp = client.get("/api/projects")
+    assert fallback_resp.status_code == 200
+    payload = fallback_resp.get_json()
+    assert payload["fallback"] is True
+    assert len(payload["projects"]) >= 1
+
+    # Admin write during outage returns controlled 503 error
+    err_resp = client.post(
+        "/admin/api/projects",
+        headers={"X-CSRF-Token": csrf},
+        json={"title": "Outage Test", "short_description": "Should fail cleanly."},
+    )
+    assert err_resp.status_code == 503
+    assert err_resp.get_json()["status"] == "error"
+
+
+def test_all_admin_pages_reorder_validation_password_and_logout(app_ctx):
+    app, _ = app_ctx
+    client = app.test_client()
+
+    admin_routes = [
+        "/admin/dashboard",
+        "/admin/projects",
+        "/admin/projects/new",
+        "/admin/ongoing",
+        "/admin/profile",
+        "/admin/skills",
+        "/admin/experience",
+        "/admin/education",
+        "/admin/services",
+        "/admin/requests",
+        "/admin/settings",
+    ]
+    for route in admin_routes:
+        assert client.get(route).status_code == 302
+
+    _login_admin(client)
+    csrf = _extract_csrf(client.get("/admin/dashboard").get_data(as_text=True))
+    client.post("/admin/api/sheets/seed", headers={"X-CSRF-Token": csrf}, json={"overwrite": False})
+    _seed_sample_test_records(client, csrf)
+
+    for route in admin_routes + ["/admin/projects/1/edit", "/admin/projects/1/preview"]:
+        resp = client.get(route)
+        assert resp.status_code == 200, f"Expected 200 for {route}, got {resp.status_code}"
+
+    # Duplicate ID rejected
+    dup_resp = client.post(
+        "/admin/api/projects",
+        headers={"X-CSRF-Token": csrf},
+        json={"id": "1", "title": "Dup", "short_description": "Dup desc"},
+    )
+    assert dup_resp.status_code == 400
+
+    # Unsafe URL rejected
+    bad_url = client.post(
+        "/admin/api/projects",
+        headers={"X-CSRF-Token": csrf},
+        json={"title": "XSS", "short_description": "Test", "live_url": "javascript:alert(1)"},
+    )
+    assert bad_url.status_code == 400
+
+    # Reorder works
+    reorder = client.post(
+        "/admin/api/projects/reorder",
+        headers={"X-CSRF-Token": csrf},
+        json={"ordered_ids": ["2", "1"]},
+    )
+    assert reorder.status_code == 200
+
+    # Public portfolio & health APIs
+    assert client.get("/api/portfolio").status_code == 200
+    assert client.get("/api/health").status_code == 200
+
+    # Password update works and new password logs in
+    pw_resp = client.post(
+        "/admin/api/settings/password",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "current_password": "SuperSecureTestPassword123!",
+            "new_password": "NewEvenStrongerPassword456!",
+            "confirm_password": "NewEvenStrongerPassword456!",
+        },
+    )
+    assert pw_resp.status_code == 200
+    assert pw_resp.get_json()["generated_hash"]
+
+    # Logout invalidates session
+    logout_resp = client.post("/admin/logout", data={"csrf_token": csrf}, follow_redirects=False)
+    assert logout_resp.status_code == 302
+    assert client.get("/admin/dashboard").status_code == 302
+
+
+def test_env_loader_and_late_reload(tmp_path, monkeypatch):
+    from config import load_local_env
+    from services.auth_service import AuthService
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        'ADMIN_EMAIL=skshivam771@gmail.com\nADMIN_PASSWORD=Pass@12345!\nEMPTY_KEY=\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("ADMIN_PASSWORD", "")
+    parsed = load_local_env(str(env_file))
+    assert parsed["ADMIN_PASSWORD"] == "Pass@12345!"
+
+    # Simulate AuthService starting before .env existed, then .env appearing
+    auth = AuthService(admin_email="skshivam771@gmail.com", admin_password="")
+    assert auth._password_hash == ""
+    monkeypatch.setattr("config.BASE_DIR", str(tmp_path))
+    assert auth.is_configured is True
+
+
+def test_google_drive_image_url_conversion():
+    from models.schemas import normalize_file_url, normalize_image_url
+
+    file_id = "1AbCdEfGhIjKlMnOpQrStUvWxYz12345"
+    expected_img = f"https://drive.google.com/thumbnail?id={file_id}&sz=w1200"
+    expected_file = f"https://drive.google.com/uc?export=download&id={file_id}"
+
+    assert normalize_image_url(f"https://drive.google.com/file/d/{file_id}/view?usp=sharing") == expected_img
+    assert normalize_image_url(f"https://drive.google.com/open?id={file_id}") == expected_img
+    assert normalize_image_url(f"https://drive.google.com/uc?export=view&id={file_id}") == expected_img
+    assert normalize_image_url("https://example.com/photo.webp") == "https://example.com/photo.webp"
+
+    assert normalize_file_url(f"https://drive.google.com/file/d/{file_id}/view?usp=sharing") == expected_file
+    assert normalize_file_url(f"https://drive.google.com/open?id={file_id}") == expected_file
+
+
+def test_pinned_project_always_appears_first(app_ctx):
+    app, _ = app_ctx
+    client = app.test_client()
+    _login_admin(client)
+    csrf = _extract_csrf(client.get("/admin/dashboard").get_data(as_text=True))
+    _seed_sample_test_records(client, csrf)
+
+    # Project 5 is initially after Project 1..4; pin Project 5
+    pin_resp = client.put(
+        "/admin/api/projects/5",
+        headers={"X-CSRF-Token": csrf},
+        json={"pinned": True, "featured": True},
+    )
+    assert pin_resp.status_code == 200
+    assert pin_resp.get_json()["project"]["pinned"] is True
+
+    # Public API & featured API must both put Project 5 first
+    all_projects = client.get("/api/projects").get_json()["projects"]
+    assert all_projects[0]["id"] == "5"
+    featured_projects = client.get("/api/projects?featured=true").get_json()["projects"]
+    assert featured_projects[0]["id"] == "5"
+
+    # Unpin Project 5 -> Project 1 returns to first
+    unpin_resp = client.put(
+        "/admin/api/projects/5",
+        headers={"X-CSRF-Token": csrf},
+        json={"pinned": False},
+    )
+    assert unpin_resp.status_code == 200
+    assert client.get("/api/projects").get_json()["projects"][0]["id"] == "1"
+
+
+def test_skills_reorder_updates_display_order(app_ctx):
+    app, _ = app_ctx
+    client = app.test_client()
+    _login_admin(client)
+    csrf = _extract_csrf(client.get("/admin/dashboard").get_data(as_text=True))
+    _seed_sample_test_records(client, csrf)
+
+    # Reorder skill-3 before skill-1 and skill-2
+    resp = client.post(
+        "/admin/api/skills/reorder",
+        headers={"X-CSRF-Token": csrf},
+        json={"ordered_ids": ["skill-3", "skill-2", "skill-1"]},
+    )
+    assert resp.status_code == 200
+    public_skills = client.get("/api/portfolio").get_json()["skills"]
+    assert public_skills[0]["id"] == "skill-3"
+    assert public_skills[1]["id"] == "skill-2"
+    assert public_skills[2]["id"] == "skill-1"
+
+
+def test_daily_visitors_and_customer_service_requests(app_ctx, monkeypatch):
+    app, _ = app_ctx
+    client = app.test_client()
+
+    # Unauthenticated blocked
+    assert client.get("/admin/requests").status_code == 302
+    assert client.post("/admin/api/requests/2/status", json={"status": "Contacted"}).status_code == 401
+    assert client.get("/admin/api/dashboard/projects").status_code == 401
+    assert client.get("/admin/api/dashboard/visitors").status_code == 401
+    assert client.get("/admin/api/dashboard/requests").status_code == 401
+
+    # Simulate visitor & contact form submission
+    assert client.get("/").status_code == 200
+    monkeypatch.setattr(app.extensions["mail"], "send", lambda msg: None)
+    assert client.post(
+        "/contact",
+        data={
+            "name": "Rahul Sharma",
+            "email": "rahul@example.com",
+            "service": "AI Web Applications",
+            "mobileNumber": "+919999888877",
+            "message": "Looking to build a Flask ML dashboard.",
+        },
+    ).status_code == 200
+
+    _login_admin(client)
+    dash = client.get("/admin/dashboard")
+    assert dash.status_code == 200
+    dash_html = dash.get_data(as_text=True)
+    assert "Today Visitors" in dash_html
+    assert "Daily Visitors" in dash_html
+    assert "Recent Service Requests" in dash_html
+    # Recent Service Requests is placed at the bottom after Daily Visitors
+    assert dash_html.index("Daily Visitors") < dash_html.index("Recent Service Requests")
+
+    # Progressive post-load APIs return expected live data
+    assert client.get("/admin/api/dashboard/projects").status_code == 200
+    vis_json = client.get("/admin/api/dashboard/visitors").get_json()
+    assert vis_json["visitor_stats"]["today_views"] == 1
+    req_json = client.get("/admin/api/dashboard/requests").get_json()
+    assert req_json["total_count"] == 1
+    assert req_json["recent_requests"][0]["name"] == "Rahul Sharma"
+
+    req_page = client.get("/admin/requests")
+    assert req_page.status_code == 200
+    req_html = req_page.get_data(as_text=True)
+    assert "Rahul Sharma" in req_html
+    assert "AI Web Applications" in req_html
+
+    csrf = _extract_csrf(req_html)
+    status_resp = client.post(
+        "/admin/api/requests/2/status",
+        headers={"X-CSRF-Token": csrf},
+        json={"status": "Contacted"},
+    )
+    assert status_resp.status_code == 200
+    assert status_resp.get_json()["request"]["status"] == "Contacted"
+
+
+def test_ongoing_projects_cms_and_public_visibility(app_ctx):
+    app, _ = app_ctx
+    client = app.test_client()
+
+    assert client.get("/admin/ongoing").status_code == 302
+    _login_admin(client)
+    csrf = _extract_csrf(client.get("/admin/dashboard").get_data(as_text=True))
+    client.post("/admin/api/sheets/seed", headers={"X-CSRF-Token": csrf}, json={"overwrite": False})
+
+    assert client.get("/admin/ongoing").status_code == 200
+
+    # Create draft ongoing project -> hidden on homepage
+    create_resp = client.post(
+        "/admin/api/ongoing",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "title": "Secret Research Agent",
+            "description": "Private R&D work.",
+            "stage_label": "Prototype",
+            "progress": 30,
+            "technologies": ["LLM", "Python"],
+            "timeline_text": "Expected Q4 2026",
+            "status": "draft",
+        },
+    )
+    assert create_resp.status_code == 201
+    ong_id = create_resp.get_json()["item"]["id"]
+    assert "Secret Research Agent" not in client.get("/").get_data(as_text=True)
+
+    # Publish & reorder to first -> appears on homepage and /api/portfolio
+    assert client.put(
+        f"/admin/api/ongoing/{ong_id}",
+        headers={"X-CSRF-Token": csrf},
+        json={"status": "published"},
+    ).status_code == 200
+    assert client.post(
+        "/admin/api/ongoing/reorder",
+        headers={"X-CSRF-Token": csrf},
+        json={"ordered_ids": [ong_id, "ong-1", "ong-2"]},
+    ).status_code == 200
+
+    assert "Secret Research Agent" in client.get("/").get_data(as_text=True)
+    portfolio_ongoing = client.get("/api/portfolio").get_json()["ongoing_projects"]
+    assert portfolio_ongoing[0]["id"] == ong_id
+
+    # Archive -> disappears from homepage
+    assert client.post(f"/admin/api/ongoing/{ong_id}/archive", headers={"X-CSRF-Token": csrf}).status_code == 200
+    assert "Secret Research Agent" not in client.get("/").get_data(as_text=True)
+
+
+def test_promote_ongoing_project_to_projects_draft(app_ctx):
+    app, _ = app_ctx
+    client = app.test_client()
+    _login_admin(client)
+    csrf = _extract_csrf(client.get("/admin/dashboard").get_data(as_text=True))
+    _seed_sample_test_records(client, csrf)
+
+    # Promote ong-3 (RAG Knowledge Assistant) to Projects as a Draft
+    resp = client.post("/admin/api/ongoing/ong-3/promote", headers={"X-CSRF-Token": csrf})
+    assert resp.status_code == 200
+    payload = resp.get_json()
+    new_proj = payload["project"]
+    assert new_proj["title"] == "RAG Knowledge Assistant"
+    assert new_proj["status"] == "draft"
+    assert "nlp" in new_proj["categories"]
+
+    # Edit page for the newly promoted project opens cleanly with banner
+    edit_page = client.get(payload["redirect"])
+    assert edit_page.status_code == 200
+    assert "Moved from" in edit_page.get_data(as_text=True)
+
+    # Draft is NOT public yet; ong-3 is archived so removed from public homepage ongoing list
+    assert all(p["id"] != new_proj["id"] for p in client.get("/api/projects").get_json()["projects"])
+    public_ongoing = client.get("/api/portfolio").get_json()["ongoing_projects"]
+    assert all(o["id"] != "ong-3" for o in public_ongoing)
+
+
+def test_email_service_placeholder_check_and_daily_summary(app_ctx, monkeypatch):
+    app, _ = app_ctx
+    client = app.test_client()
+    _login_admin(client)
+    csrf = _extract_csrf(client.get("/admin/settings").get_data(as_text=True))
+
+    # Placeholder MAIL_USER / MAIL_PASS should be caught cleanly
+    app.config["MAIL_USERNAME"] = "your-gmail@gmail.com"
+    app.config["MAIL_PASSWORD"] = "your-gmail-app-password"
+    bad_email = client.post("/admin/api/email/test", headers={"X-CSRF-Token": csrf}, json={})
+    assert bad_email.status_code == 400
+    assert "MAIL_USER" in bad_email.get_json()["message"]
+
+    # Valid credentials + mocked mail.send succeeds for test email & daily summary
+    app.config["MAIL_USERNAME"] = "skshivam771@gmail.com"
+    app.config["MAIL_PASSWORD"] = "abcd efgh ijkl mnop"
+    sent = []
+    monkeypatch.setattr(app.extensions["mail"], "send", lambda msg: sent.append(msg))
+
+    ok_email = client.post("/admin/api/email/test", headers={"X-CSRF-Token": csrf}, json={})
+    assert ok_email.status_code == 200
+    assert app.config["MAIL_PASSWORD"] == "abcdefghijklmnop"
+    assert len(sent) == 1
+
+    # Seed & hit /send-daily-summary using the single spreadsheet
+    client.post("/admin/api/sheets/seed", headers={"X-CSRF-Token": csrf}, json={"overwrite": False})
+    summary_resp = client.get("/send-daily-summary")
+    assert summary_resp.status_code == 200
+    assert "Summary email sent" in summary_resp.get_data(as_text=True)
+    assert len(sent) == 2
+
+
+def test_instant_cold_shell_education_and_permanent_delete(app_ctx):
+    app, fake_sheets = app_ctx
+    client = app.test_client()
+
+    # Fresh empty Google Sheet returns zero hardcoded projects/education/skills
+    assert client.get("/api/projects").get_json()["projects"] == []
+    empty_portfolio = client.get("/api/portfolio").get_json()
+    assert empty_portfolio["education"] == []
+    assert empty_portfolio["skills"] == []
+    assert empty_portfolio["profile"]["full_name"] == ""
+
+    _login_admin(client)
+    csrf = _extract_csrf(client.get("/admin/dashboard").get_data(as_text=True))
+    _seed_sample_test_records(client, csrf)
+
+    # Drive shareable Resume URL auto-converts to direct PDF download URL
+    prof_data = client.get("/admin/api/profile").get_json()["profile"]
+    assert prof_data["resume_url"] == "https://drive.google.com/uc?export=download&id=1AbCdEfGhIjKlMnOpQrStUvWxYz12345"
+
+    # Cold RAM cache + missing snapshot: GET / eagerly fetches Profile first so Hero never shows skeleton
+    app.extensions["cache_service"].invalidate()
+    snapshot_path = app.config.get("PUBLIC_SNAPSHOT_PATH")
+    if snapshot_path and os.path.exists(snapshot_path):
+        os.remove(snapshot_path)
+    eager_hero_resp = client.get("/")
+    assert eager_hero_resp.status_code == 200
+    eager_hero_html = eager_hero_resp.get_data(as_text=True)
+    assert f'<span id="heroFullName">{prof_data["full_name"]}</span>' in eager_hero_html
+    assert f'<p class="hero-subtitle" id="heroSubtitle">{prof_data["short_intro"]}</p>' in eager_hero_html
+    assert 'data-needs-hydration="true"' in eager_hero_html
+
+    # Cold cache + Sheets temporarily failing: admin & public pages still render shell immediately with skeletons
+    app.extensions["cache_service"].invalidate()
+    fake_sheets.fail_reads = True
+    public_cold = client.get("/")
+    assert public_cold.status_code == 200
+    assert 'data-needs-hydration="true"' in public_cold.get_data(as_text=True)
+    for route in ("/admin/projects", "/admin/education", "/admin/skills", "/admin/experience", "/admin/services", "/admin/ongoing", "/admin/requests", "/admin/profile", "/admin/settings"):
+        r = client.get(route)
+        assert r.status_code == 200, f"Cold shell render failed for {route}"
+    fake_sheets.fail_reads = False
+
+    # Hydration JSON APIs work and populate Education
+    edu_list = client.get("/admin/api/education").get_json()["items"]
+    assert len(edu_list) >= 2
+    assert client.get("/admin/api/profile").get_json()["profile"]["full_name"]
+    assert client.get("/admin/api/settings").get_json()["settings"]["site_title"]
+
+    # Create, public visibility, and permanent delete for Education
+    edu_create = client.post(
+        "/admin/api/education",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "degree": "PhD in Machine Learning",
+            "institution": "IISc Bengaluru",
+            "start_date": "2026",
+            "end_date": "2030",
+            "status": "published",
+        },
+    )
+    assert edu_create.status_code == 201
+    edu_id = edu_create.get_json()["item"]["id"]
+    assert "PhD in Machine Learning" in client.get("/").get_data(as_text=True)
+    assert any(e["id"] == edu_id for e in client.get("/api/portfolio").get_json()["education"])
+
+    edu_del = client.delete(f"/admin/api/education/{edu_id}", headers={"X-CSRF-Token": csrf})
+    assert edu_del.status_code == 200
+    assert "PhD in Machine Learning" not in client.get("/").get_data(as_text=True)
+
+    # Permanent delete for Project
+    proj_create = client.post(
+        "/admin/api/projects",
+        headers={"X-CSRF-Token": csrf},
+        json={"title": "Disposable Project", "short_description": "To be deleted", "status": "published"},
+    )
+    assert proj_create.status_code == 201
+    pid = proj_create.get_json()["project"]["id"]
+    proj_del = client.delete(f"/admin/api/projects/{pid}", headers={"X-CSRF-Token": csrf})
+    assert proj_del.status_code == 200
+    assert all(p["id"] != pid for p in client.get("/admin/api/projects").get_json()["projects"])
+
+    # Permanent delete for Service Request
+    fake_sheets.worksheets["Contacts"].append_row(
+        ["2026-12-06 10:00:00", "Temp Lead", "temp@example.com", "Consulting", "", "Delete me", "", "-", "-", "Yes", "New"]
+    )
+    app.extensions["cache_service"].invalidate("analytics:requests")
+    reqs = client.get("/admin/api/requests").get_json()["requests"]
+    row_idx = next(r["row_index"] for r in reqs if r["name"] == "Temp Lead")
+    req_del = client.delete(f"/admin/api/requests/{row_idx}", headers={"X-CSRF-Token": csrf})
+    assert req_del.status_code == 200
+    assert all(r["name"] != "Temp Lead" for r in client.get("/admin/api/requests").get_json()["requests"])
+
+
+def test_cloudinary_upload_and_pdf_resume_endpoints(app_ctx, monkeypatch):
+    app, _ = app_ctx
+    client = app.test_client()
+    _login_admin(client)
+    csrf = _extract_csrf(client.get("/admin/dashboard").get_data(as_text=True))
+
+    # Unconfigured Cloudinary test endpoint returns helpful 400 (isolate from local .env)
+    img_svc = app.extensions["image_service"]
+    img_svc.cloud_name = ""
+    img_svc.api_key = ""
+    img_svc.api_secret = ""
+    unconf_resp = client.post("/admin/api/cloudinary/test", headers={"X-CSRF-Token": csrf}, json={})
+    assert unconf_resp.status_code == 400
+    assert "Cloudinary is not configured" in unconf_resp.get_json()["message"]
+
+    # Admin pages expose Drag & Drop + File Select + Media Library upload modal and triggers
+    prof_html = client.get("/admin/profile").get_data(as_text=True)
+    assert 'id="uploadModalBackdrop"' in prof_html
+    assert 'id="uploadModalTabs"' in prof_html
+    assert 'id="uploadDropzone"' in prof_html
+    assert 'id="uploadLibGrid"' in prof_html
+    assert 'id="profImageUploadBtn"' in prof_html
+    assert 'id="profImageLibraryBtn"' not in prof_html
+    assert 'id="resumeUploadBtn"' in prof_html
+    assert 'id="resumeLibraryBtn"' not in prof_html
+
+    proj_html = client.get("/admin/projects/new").get_data(as_text=True)
+    assert 'id="thumbnailUploadBtn"' in proj_html
+    assert 'id="thumbnailLibraryBtn"' not in proj_html
+    assert 'id="uploadScreenshotsBtn"' in proj_html
+    assert 'id="screenshotsLibraryBtn"' not in proj_html
+
+    # Non-PDF rejected on /admin/api/files/upload
+    bad_file = client.post(
+        "/admin/api/files/upload",
+        headers={"X-CSRF-Token": csrf},
+        data={"file": (io.BytesIO(b"not a pdf"), "notes.txt")},
+        content_type="multipart/form-data",
+    )
+    assert bad_file.status_code == 400
+
+    # Configure Cloudinary credentials on image_service and mock HTTP calls
+    img_svc.cloud_name = "demo-cloud"
+    img_svc.api_key = "123456"
+    img_svc.api_secret = "secret123"
+
+    class FakeHttpResp:
+        def __init__(self, ok: bool, status_code: int, payload: Dict[str, Any]):
+            self.ok = ok
+            self.status_code = status_code
+            self._payload = payload
+
+        def json(self) -> Dict[str, Any]:
+            return self._payload
+
+    captured_urls: List[str] = []
+
+    def fake_post(url, data=None, files=None, timeout=25):
+        captured_urls.append(url)
+        if "/raw/upload" in url:
+            return FakeHttpResp(True, 200, {"secure_url": "https://res.cloudinary.com/demo-cloud/raw/upload/v1/shubcodex_portfolio/files/Resume.pdf"})
+        return FakeHttpResp(True, 200, {"secure_url": "https://res.cloudinary.com/demo-cloud/image/upload/v1/shubcodex_portfolio/photo.png"})
+
+    def fake_get(url, params=None, auth=None, timeout=10):
+        return FakeHttpResp(True, 200, {"resources": []})
+
+    monkeypatch.setattr("services.image_service.requests.post", fake_post)
+    monkeypatch.setattr("services.image_service.requests.get", fake_get)
+
+    ok_test = client.post("/admin/api/cloudinary/test", headers={"X-CSRF-Token": csrf}, json={})
+    assert ok_test.status_code == 200
+    assert "Cloudinary connected (demo-cloud)" in ok_test.get_json()["message"]
+
+    img_up = client.post(
+        "/admin/api/images/upload",
+        headers={"X-CSRF-Token": csrf},
+        data={"image": (io.BytesIO(b"\x89PNG\r\n\x1a\nfake"), "avatar.png")},
+        content_type="multipart/form-data",
+    )
+    assert img_up.status_code == 200
+    img_json = img_up.get_json()
+    assert img_json["storage"] == "cloudinary"
+    assert "/image/upload/f_auto,q_auto/" in img_json["url"]
+
+    pdf_up = client.post(
+        "/admin/api/files/upload",
+        headers={"X-CSRF-Token": csrf},
+        data={"file": (io.BytesIO(b"%PDF-1.4\n%fake"), "Resume.pdf")},
+        content_type="multipart/form-data",
+    )
+    assert pdf_up.status_code == 200
+    pdf_json = pdf_up.get_json()
+    assert pdf_json["storage"] == "cloudinary"
+    assert pdf_json["url"].endswith("Resume.pdf")
+    assert any("/raw/upload" in u for u in captured_urls)
+
+
+def test_cloudinary_media_library_manage_replace_delete_and_apply(app_ctx, monkeypatch):
+    app, _ = app_ctx
+    client = app.test_client()
+    _login_admin(client)
+    dash_html = client.get("/admin/dashboard").get_data(as_text=True)
+    csrf = _extract_csrf(dash_html)
+    assert 'id="dashWebpUploadCard"' not in dash_html
+
+    media_html = client.get("/admin/media").get_data(as_text=True)
+    assert 'id="mediaGrid"' in media_html
+    assert 'id="mediaUploadBtn"' in media_html
+    assert 'id="mediaOptimizeBtn"' not in media_html
+    assert 'id="uploadConvertBar"' in media_html
+    assert 'id="uploadOpenConverterBtn"' in media_html
+    assert 'id="uploadConvertView"' in media_html
+    assert 'id="uploadWebpFormat"' in media_html
+    assert 'id="uploadWebpQuality"' in media_html
+    assert 'id="uploadWebpMaxWidth"' in media_html
+    assert 'id="uploadConvRunBtn"' in media_html
+    assert 'id="uploadConvRunAllBtn"' in media_html
+    assert 'id="uploadZoomPanel"' in media_html
+    assert 'id="mediaPagination"' in media_html
+    assert 'data-media-act="compress"' in media_html
+    assert 'id="mediaLoadMoreBtn"' in media_html
+    assert 'id="uploadLibPager"' in media_html
+    assert 'id="applyAssetModalBackdrop"' in media_html
+    assert "showConfirmModal" in media_html
+    assert "/admin/api/cloudinary/assets/delete" in media_html
+
+    img_svc = app.extensions["image_service"]
+    img_svc.cloud_name = "demo-cloud"
+    img_svc.api_key = "123456"
+    img_svc.api_secret = "secret123"
+
+    class FakeResp:
+        def __init__(self, ok: bool, status_code: int, payload: Dict[str, Any]):
+            self.ok = ok
+            self.status_code = status_code
+            self._payload = payload
+
+        def json(self) -> Dict[str, Any]:
+            return self._payload
+
+    def fake_get(url, params=None, auth=None, timeout=15):
+        cursor = (params or {}).get("next_cursor", "")
+        if "/resources/image" in url:
+            if cursor == "img_page_2":
+                return FakeResp(
+                    True,
+                    200,
+                    {
+                        "resources": [
+                            {
+                                "public_id": "shubcodex_portfolio/cover_101",
+                                "resource_type": "image",
+                                "format": "webp",
+                                "bytes": 18200,
+                                "width": 1280,
+                                "height": 720,
+                                "created_at": "2026-12-05T10:00:00Z",
+                                "secure_url": "https://res.cloudinary.com/demo-cloud/image/upload/v1/shubcodex_portfolio/cover_101.webp",
+                            }
+                        ]
+                    },
+                )
+            return FakeResp(
+                True,
+                200,
+                {
+                    "next_cursor": "img_page_2",
+                    "resources": [
+                        {
+                            "public_id": "shubcodex_portfolio/cover_1",
+                            "resource_type": "image",
+                            "format": "png",
+                            "bytes": 24576,
+                            "width": 1200,
+                            "height": 800,
+                            "created_at": "2026-12-06T12:00:00Z",
+                            "secure_url": "https://res.cloudinary.com/demo-cloud/image/upload/v1/shubcodex_portfolio/cover_1.png",
+                        }
+                    ],
+                },
+            )
+        if "/resources/raw" in url:
+            return FakeResp(
+                True,
+                200,
+                {
+                    "resources": [
+                        {
+                            "public_id": "shubcodex_portfolio/files/Resume_2026.pdf",
+                            "resource_type": "raw",
+                            "format": "pdf",
+                            "bytes": 102400,
+                            "created_at": "2026-12-06T13:00:00Z",
+                            "secure_url": "https://res.cloudinary.com/demo-cloud/raw/upload/v1/shubcodex_portfolio/files/Resume_2026.pdf",
+                        }
+                    ]
+                },
+            )
+        return FakeResp(True, 200, {"resources": []})
+
+    captured_posts: List[Dict[str, Any]] = []
+
+    def fake_post(url, data=None, files=None, timeout=25):
+        captured_posts.append({"url": url, "data": dict(data or {})})
+        if "/destroy" in url:
+            pid = (data or {}).get("public_id", "")
+            if pid == "missing_file":
+                return FakeResp(True, 200, {"result": "not found"})
+            return FakeResp(True, 200, {"result": "ok"})
+        if "/raw/upload" in url:
+            return FakeResp(
+                True,
+                200,
+                {
+                    "public_id": (data or {}).get("public_id", "shubcodex_portfolio/files/notes.docx"),
+                    "format": "docx",
+                    "bytes": 4096,
+                    "secure_url": "https://res.cloudinary.com/demo-cloud/raw/upload/v2/shubcodex_portfolio/files/notes.docx",
+                },
+            )
+        return FakeResp(
+            True,
+            200,
+            {
+                "public_id": (data or {}).get("public_id", "shubcodex_portfolio/cover_1"),
+                "format": "png",
+                "bytes": 12000,
+                "width": 1200,
+                "height": 800,
+                "secure_url": "https://res.cloudinary.com/demo-cloud/image/upload/v2/shubcodex_portfolio/cover_1.png",
+            },
+        )
+
+    monkeypatch.setattr("services.image_service.requests.get", fake_get)
+    monkeypatch.setattr("services.image_service.requests.post", fake_post)
+
+    # 1. List photos + PDFs/documents + cursor pagination (100+ items)
+    list_resp = client.get("/admin/api/cloudinary/assets?resource_type=all")
+    assert list_resp.status_code == 200
+    list_json = list_resp.get_json()
+    assert list_json["stats"]["total"] == 2
+    assert list_json["stats"]["images"] == 1
+    assert list_json["stats"]["documents"] == 1
+    assert list_json["has_more"] is True
+    assert list_json["next_cursors"]["image"] == "img_page_2"
+    assert list_json["next_cursors"]["raw"] == ""
+
+    page2_resp = client.get("/admin/api/cloudinary/assets?resource_type=all&image_cursor=img_page_2")
+    assert page2_resp.status_code == 200
+    page2_json = page2_resp.get_json()
+    assert page2_json["has_more"] is False
+    assert page2_json["assets"][0]["public_id"] == "shubcodex_portfolio/cover_101"
+    doc_asset = next(a for a in list_json["assets"] if a["kind"] == "document")
+    img_asset = next(a for a in list_json["assets"] if a["kind"] == "image")
+    assert "/image/upload/f_auto,q_auto/" in img_asset["url"]
+    assert doc_asset["filename"] == "Resume_2026.pdf"
+
+    # 2. Upload general document (.docx) from Media Library
+    up_doc = client.post(
+        "/admin/api/cloudinary/assets/upload",
+        headers={"X-CSRF-Token": csrf},
+        data={"file": (io.BytesIO(b"PK\x03\x04fake"), "Architecture_Notes.docx")},
+        content_type="multipart/form-data",
+    )
+    assert up_doc.status_code == 200
+    assert up_doc.get_json()["kind"] == "document"
+
+    # 3. Direct in-place replacement (overwrite=true, invalidate=true)
+    rep_resp = client.post(
+        "/admin/api/cloudinary/assets/replace",
+        headers={"X-CSRF-Token": csrf},
+        data={
+            "public_id": "shubcodex_portfolio/cover_1",
+            "resource_type": "image",
+            "file": (io.BytesIO(b"\x89PNG\r\n\x1a\nnew"), "cover_v2.png"),
+        },
+        content_type="multipart/form-data",
+    )
+    assert rep_resp.status_code == 200
+    rep_json = rep_resp.get_json()["asset"]
+    assert "/image/upload/f_auto,q_auto/" in rep_json["url"]
+    assert any(
+        p["data"].get("overwrite") == "true" and p["data"].get("public_id") == "shubcodex_portfolio/cover_1"
+        for p in captured_posts
+    )
+
+    # 4. Direct apply onto Profile photo, Resume PDF & Project thumbnail
+    apply_photo = client.post(
+        "/admin/api/cloudinary/apply",
+        headers={"X-CSRF-Token": csrf},
+        json={"target": "profile_image", "url": rep_json["url"]},
+    )
+    assert apply_photo.status_code == 200
+    assert apply_photo.get_json()["profile"]["profile_image_url"] == rep_json["url"]
+
+    apply_pdf = client.post(
+        "/admin/api/cloudinary/apply",
+        headers={"X-CSRF-Token": csrf},
+        json={"target": "resume_pdf", "url": doc_asset["url"]},
+    )
+    assert apply_pdf.status_code == 200
+    assert apply_pdf.get_json()["profile"]["resume_url"] == doc_asset["url"]
+
+    proj_list = client.get("/admin/api/projects").get_json()["projects"]
+    if proj_list:
+        target_pid = proj_list[0]["id"]
+    else:
+        created_proj = client.post(
+            "/admin/api/projects",
+            headers={"X-CSRF-Token": csrf},
+            json={"title": "Media Showcase Build", "short_description": "Seed project for media apply"},
+        )
+        assert created_proj.status_code == 201
+        target_pid = created_proj.get_json()["project"]["id"]
+    apply_proj = client.post(
+        "/admin/api/cloudinary/apply",
+        headers={"X-CSRF-Token": csrf},
+        json={"target": "project_thumbnail", "project_id": target_pid, "url": img_asset["url"]},
+    )
+    assert apply_proj.status_code == 200
+    assert apply_proj.get_json()["project"]["thumbnail_url"] == img_asset["url"]
+
+    # 5. Delete permanently from Cloudinary + missing check
+    del_resp = client.delete(
+        "/admin/api/cloudinary/assets",
+        headers={"X-CSRF-Token": csrf},
+        json={"public_id": "shubcodex_portfolio/cover_1", "resource_type": "image"},
+    )
+    assert del_resp.status_code == 200
+    assert del_resp.get_json()["deleted"] == "shubcodex_portfolio/cover_1"
+
+    miss_resp = client.delete(
+        "/admin/api/cloudinary/assets",
+        headers={"X-CSRF-Token": csrf},
+        json={"public_id": "missing_file", "resource_type": "image"},
+    )
+    assert miss_resp.status_code == 400
+
+
+def test_project_detail_page_and_video_embeds(app_ctx):
+    from models.schemas import PROJECTS_HEADERS, parse_project_video
+
+    # Verify video parser supports YouTube Video & YouTube Shorts only
+    yt_short = parse_project_video("https://www.youtube.com/shorts/dQw4w9WgXcQ", mode="shorts")
+    assert yt_short is not None
+    assert yt_short["aspect"] == "vertical"
+    assert yt_short["kind"] == "shorts"
+    assert yt_short["video_id"] == "dQw4w9WgXcQ"
+    assert "controls=0" in yt_short["embed_url"]
+
+    yt_std = parse_project_video("https://youtu.be/abc123XYZ", mode="video")
+    assert yt_std is not None
+    assert yt_std["aspect"] == "landscape"
+    assert yt_std["kind"] == "video"
+    assert yt_std["video_id"] == "abc123XYZ"
+
+    # Non-YouTube links are ignored cleanly in the YouTube-only section
+    assert parse_project_video("https://www.instagram.com/reel/Cx9AbCd1234/") is None
+
+    app, fake_sheets = app_ctx
+    client = app.test_client()
+    _login_admin(client)
+    csrf = _extract_csrf(client.get("/admin/dashboard").get_data(as_text=True))
+
+    # Create published project with BOTH separate YouTube Video + YouTube Shorts links + full case study details
+    pub_resp = client.post(
+        "/admin/api/projects",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "title": "TinyML Anomaly Detector",
+            "short_description": "Edge vibration monitoring on ESP32.",
+            "full_description": "End-to-end anomaly detection pipeline.\n\nRuns under 80KB RAM.",
+            "category": "iot-tinyml",
+            "technologies": ["TensorFlow Lite", "ESP32", "Python"],
+            "video_url": "https://www.youtube.com/watch?v=DemoVid1234",
+            "shorts_url": "https://www.youtube.com/shorts/DemoShrt99",
+            "thumbnail_url": "https://res.cloudinary.com/demo/image/upload/f_auto,q_auto/v1/cover.webp",
+            "screenshots": "https://res.cloudinary.com/demo/image/upload/f_auto,q_auto/v1/s1.png",
+            "problem_statement": "Factory motors fail silently without early alerts.",
+            "evaluation_metrics": "98.4% F1 score at 12ms latency",
+            "status": "published",
+            "featured": True,
+        },
+    )
+    assert pub_resp.status_code == 201
+    pub_proj = pub_resp.get_json()["project"]
+    pub_slug = pub_proj["slug"]
+    assert pub_proj["screenshots"] == ["https://res.cloudinary.com/demo/image/upload/f_auto,q_auto/v1/s1.png"]
+
+    # Updating project with Cloudinary f_auto,q_auto screenshots succeeds (no comma-split 400 error)
+    # Also include thumbnail_url inside screenshots to verify thumbnail is never rendered in screenshot slides
+    upd_resp = client.put(
+        f"/admin/api/projects/{pub_proj['id']}",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "screenshots": "https://res.cloudinary.com/demo/image/upload/f_auto,q_auto/v1/s1.png\nhttps://res.cloudinary.com/demo/image/upload/f_auto,q_auto/v2/s2.png\nhttps://res.cloudinary.com/demo/image/upload/f_auto,q_auto/v1/cover.webp",
+        },
+    )
+    assert upd_resp.status_code == 200
+    assert len(upd_resp.get_json()["project"]["screenshots"]) == 3
+
+    # Sync all project columns & rows cleanly onto Google Sheets
+    sync_resp = client.post("/admin/api/projects/sync-sheet", headers={"X-CSRF-Token": csrf}, json={})
+    assert sync_resp.status_code == 200
+    assert fake_sheets.worksheets["Projects"].rows[0] == PROJECTS_HEADERS
+    assert "shorts_url" in fake_sheets.worksheets["Projects"].rows[0]
+
+    # Create draft project -> public detail page must return 404
+    draft_resp = client.post(
+        "/admin/api/projects",
+        headers={"X-CSRF-Token": csrf},
+        json={"title": "Secret Draft Build", "short_description": "Hidden draft", "status": "draft"},
+    )
+    assert draft_resp.status_code == 201
+    draft_slug = draft_resp.get_json()["project"]["slug"]
+
+    detail_resp = client.get(f"/projects/{pub_slug}")
+    assert detail_resp.status_code == 200
+    detail_html = detail_resp.get_data(as_text=True)
+    assert "TinyML Anomaly Detector" in detail_html
+    assert "YouTube" not in detail_html
+    assert "fa-youtube" not in detail_html
+    assert "Watch Video" not in detail_html
+    assert "Watch Shorts" not in detail_html
+    assert "copyProjectLinkBtn" not in detail_html
+    assert "pd-topbar" not in detail_html
+    assert 'id="pd-media-showcase"' in detail_html
+    assert "pd-video-tab" in detail_html
+    assert 'id="project-video"' in detail_html
+    assert 'id="project-shorts"' in detail_html
+    assert 'data-video-id="DemoVid1234"' in detail_html
+    assert 'data-video-id="DemoShrt99"' in detail_html
+    assert "pd-yt-play-btn" in detail_html
+    assert "pd-yt-progress" in detail_html
+    assert "pd-yt-settings-btn" in detail_html
+    assert "pd-yt-fs-btn" in detail_html
+    assert 'data-quality="default"' in detail_html
+    assert 'data-quality="hd1080"' in detail_html
+    assert "pd-yt-captions-opt" in detail_html
+    assert "pdMediaCarousel" in detail_html
+    assert "pd-carousel-dots" in detail_html
+    assert 'data-slide-count="2"' in detail_html
+    assert "1 / 2" in detail_html
+    assert "https://res.cloudinary.com/demo/image/upload/f_auto,q_auto/v1/s1.png" in detail_html
+    assert "https://res.cloudinary.com/demo/image/upload/f_auto,q_auto/v2/s2.png" in detail_html
+    assert "https://res.cloudinary.com/demo/image/upload/f_auto,q_auto/v1/cover.webp" not in detail_html
+    assert "Cover Preview" not in detail_html
+
+    # Project without uploaded screenshots falls back to showing its thumbnail in the carousel
+    thumb_only_resp = client.post(
+        "/admin/api/projects",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "title": "Thumbnail Fallback Project",
+            "short_description": "No extra screenshots uploaded.",
+            "category": "ai-ml",
+            "thumbnail_url": "https://res.cloudinary.com/demo/image/upload/f_auto,q_auto/v1/fallback-cover.webp",
+            "status": "published",
+        },
+    )
+    assert thumb_only_resp.status_code == 201
+    thumb_only_slug = thumb_only_resp.get_json()["project"]["slug"]
+    thumb_only_html = client.get(f"/projects/{thumb_only_slug}").get_data(as_text=True)
+    assert 'data-slide-count="1"' in thumb_only_html
+    assert "https://res.cloudinary.com/demo/image/upload/f_auto,q_auto/v1/fallback-cover.webp" in thumb_only_html
+    assert "Cover Preview" in thumb_only_html
+    assert "pd-highlights-strip" in detail_html
+    assert "pdCaseStudy" in detail_html
+    assert "pd-case-doc" in detail_html
+    assert "pd-case-entry" in detail_html
+    vid_check = parse_project_video("https://www.youtube.com/watch?v=DemoVid1234")
+    assert vid_check is not None
+    assert "cc_load_policy=0" in vid_check["embed_url"]
+    assert "Factory motors fail silently without early alerts." in detail_html
+    assert "98.4% F1 score at 12ms latency" in detail_html
+    assert "Runs under 80KB RAM." in detail_html
+
+    assert client.get(f"/projects/{draft_slug}").status_code == 404
+    assert client.get("/projects/does-not-exist-999").status_code == 404
+
+
+def test_sheets_batch_loader_and_warm_cms_batch(app_ctx, monkeypatch):
+    from app import warm_cms_batch
+    from services.google_sheets import GoogleSheetsClient
+
+    # Unit test single-call values_batch_get parser on GoogleSheetsClient
+    class _FakeSpreadsheet:
+        def __init__(self):
+            self.calls = 0
+
+        def values_batch_get(self, ranges):
+            self.calls += 1
+            return {
+                "valueRanges": [
+                    {"values": [["id", "title", "status"], ["1", "Alpha", "published"]]},
+                    {"values": [["key", "site_title"], ["site_settings", "ShubCodeX"]]},
+                ]
+            }
+
+    gs = GoogleSheetsClient(spreadsheet_id="sheet123")
+    fake_ss = _FakeSpreadsheet()
+    monkeypatch.setattr(gs, "open_spreadsheet", lambda sheet_id=None, force_refresh=False: fake_ss)
+    batch = gs.get_batch_records(["Projects", "Settings"])
+    assert fake_ss.calls == 1
+    assert batch["Projects"] == [{"id": "1", "title": "Alpha", "status": "published"}]
+    assert batch["Settings"] == [{"key": "site_settings", "site_title": "ShubCodeX"}]
+
+    # Integration test warm_cms_batch and /admin/api/cache/refresh endpoint
+    app, fake_sheets = app_ctx
+    app.extensions["cache_service"].invalidate()
+    warm_cms_batch(app, force_refresh=False)
+    assert app.extensions["project_service"].get_cached_only() is not None
+    assert app.extensions["profile_service"].get_cached_only() is not None
+    assert app.extensions["settings_service"].get_cached_only() is not None
+    assert app.extensions["skills_service"].get_cached_only() is not None
+
+    client = app.test_client()
+    _login_admin(client)
+    csrf = _extract_csrf(client.get("/admin/settings").get_data(as_text=True))
+    refresh_resp = client.post("/admin/api/cache/refresh", headers={"X-CSRF-Token": csrf}, json={})
+    assert refresh_resp.status_code == 200
+    assert refresh_resp.get_json()["status"] == "success"

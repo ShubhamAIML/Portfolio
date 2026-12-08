@@ -1,0 +1,470 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Ongoing Projects{% endblock %}
+{% block page_title %}Ongoing Projects{% endblock %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-ghost btn-sm" id="refreshOngBtn" title="Sync from Google Sheets">
+    <i class="fas fa-rotate"></i> <span class="topbar-btn-label">Refresh</span>
+</button>
+{% endblock %}
+
+{% block content %}
+<div class="two-col-grid">
+    <div class="panel-card">
+        <div class="panel-header">
+            <div>
+                <div class="panel-title">Ongoing Projects (<span id="ongCount">{{ items|length }}</span>)</div>
+                <div class="form-help">Drag cards via <i class="fas fa-grip-vertical"></i> to reorder the Ongoing Projects section on your homepage.</div>
+            </div>
+        </div>
+
+        <div class="save-order-banner" id="saveOngOrderBanner">
+            <div style="display:flex; align-items:center; gap:10px; font-size:13.5px;">
+                <i class="fas fa-arrows-up-down-left-right" style="color:var(--accent-start);"></i>
+                <span>Ongoing projects order changed.</span>
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button type="button" class="btn btn-ghost btn-sm" id="discardOngOrderBtn">Reset</button>
+                <button type="button" class="btn btn-primary btn-sm" id="saveOngOrderBannerBtn"><i class="fas fa-check"></i> Save Order</button>
+            </div>
+        </div>
+
+        <div id="ongListContainer">
+            {% if needs_hydration %}
+            <div class="skeleton-stack">
+                <div class="skeleton-card"></div>
+                <div class="skeleton-card"></div>
+            </div>
+            {% elif items %}
+            <div class="cms-board is-compact" id="ongBoard">
+                {% for item in items %}
+                <div class="cms-item-card is-compact" data-id="{{ item.id }}" data-ong-id="{{ item.id }}">
+                    <div class="skill-drag-compact">
+                        <button type="button" class="drag-handle" title="Drag to reorder"><i class="fas fa-grip-vertical"></i></button>
+                        <span class="order-pill">#<span class="ong-order-index">{{ loop.index }}</span></span>
+                    </div>
+
+                    <div class="cms-item-icon">
+                        <i class="{{ item.icon }}"></i>
+                    </div>
+
+                    <div class="cms-item-body">
+                        <div class="cms-item-head">
+                            <h3>{{ item.title }}</h3>
+                            <span class="badge badge-{{ item.status }}">{{ item.status }}</span>
+                            <span class="badge badge-featured">{{ item.stage_label }}</span>
+                        </div>
+                        <div class="cms-item-sub">
+                            <span style="display:inline-flex; align-items:center; gap:6px;">
+                                <div class="skill-prof-bar" style="width:68px;">
+                                    <div class="skill-prof-fill" style="width: {{ item.progress }}%;"></div>
+                                </div>
+                                <strong>{{ item.progress }}%</strong>
+                            </span>
+                            {% if item.timeline_text %}
+                            <span><i class="fas fa-calendar-alt"></i> {{ item.timeline_text }}</span>
+                            {% endif %}
+                            {% for t in item.technologies[:3] %}
+                            <span class="tech-mini-pill">{{ t }}</span>
+                            {% endfor %}
+                        </div>
+                        {% if item.description %}
+                        <p class="cms-item-desc">{{ item.description }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div class="action-group">
+                        {% if item.status != 'archived' %}
+                        <button type="button" class="btn btn-primary btn-sm promote-ong-btn" data-id="{{ item.id }}" data-title="{{ item.title }}" title="Move to Projects section to add links &amp; deploy">
+                            <i class="fas fa-rocket"></i> <span class="skill-edit-label">Deploy</span>
+                        </button>
+                        {% endif %}
+                        <button type="button" class="btn btn-secondary btn-sm edit-ong-btn" data-item='{{ item|tojson }}' title="Edit">
+                            <i class="fas fa-pen"></i>
+                        </button>
+                        {% if item.status == 'archived' %}
+                        <button type="button" class="btn btn-success btn-sm restore-ong-btn" data-id="{{ item.id }}" title="Restore">
+                            <i class="fas fa-rotate-left"></i>
+                        </button>
+                        {% else %}
+                        <button type="button" class="btn btn-warning btn-sm archive-ong-btn" data-id="{{ item.id }}" title="Archive">
+                            <i class="fas fa-box-archive"></i>
+                        </button>
+                        {% endif %}
+                        <button type="button" class="btn btn-danger btn-sm delete-ong-btn" data-id="{{ item.id }}" data-title="{{ item.title }}" title="Delete Permanently">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state"><i class="fas fa-bars-progress"></i><p>No ongoing projects added yet.</p></div>
+            {% endif %}
+        </div>
+    </div>
+
+    <form class="panel-card sticky-preview" id="ongForm">
+        <div class="panel-header">
+            <div class="panel-title" id="ongFormTitle">Add Ongoing Project</div>
+            <button type="button" class="btn btn-ghost btn-sm" id="resetOngBtn" style="display:none;">Cancel</button>
+        </div>
+        <input type="hidden" id="ongId">
+        <div class="form-group">
+            <label class="form-label" for="ongTitle">Project Title *</label>
+            <div class="input-icon-wrap">
+                <i class="fas fa-rocket" id="ongIconLive"></i>
+                <input type="text" id="ongTitle" class="form-input" placeholder="e.g. RAG Knowledge Assistant" required>
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="ongDesc">Description</label>
+            <textarea id="ongDesc" class="form-textarea" rows="3" placeholder="What you're building or researching..."></textarea>
+        </div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="ongStage">Stage Label</label>
+                <input type="text" id="ongStage" class="form-input" value="Development" placeholder="Early Stage / Development / Complete">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="ongProgress">Progress (<span id="ongProgressVal">45</span>%)</label>
+                <input type="range" id="ongProgressRange" min="0" max="100" value="45" style="width:100%; accent-color:var(--accent-start);">
+                <input type="number" id="ongProgress" class="form-input" min="0" max="100" value="45" style="margin-top:6px;">
+            </div>
+        </div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="ongIcon">Font Awesome Icon</label>
+                <input type="text" id="ongIcon" class="form-input" value="fas fa-rocket" placeholder="fas fa-robot">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="ongTimeline">Timeline Text</label>
+                <input type="text" id="ongTimeline" class="form-input" placeholder="Expected completion: Q4 2026">
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="ongTech">Technologies (comma-separated)</label>
+            <input type="text" id="ongTech" class="form-input" placeholder="RAG, LangChain, Python">
+        </div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="ongOrder">Display Order</label>
+                <input type="number" id="ongOrder" class="form-input" value="{{ items|length + 1 }}" min="1">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="ongStatus">Status</label>
+                <select id="ongStatus" class="form-select">
+                    <option value="published">Published</option>
+                    <option value="draft">Draft</option>
+                    <option value="archived">Archived</option>
+                </select>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="ongSubmitBtn"><i class="fas fa-floppy-disk"></i> Save Ongoing Project</button>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const NEEDS_HYDRATION = {{ 'true' if needs_hydration else 'false' }};
+    const container = document.getElementById("ongListContainer");
+    const countEl = document.getElementById("ongCount");
+    const form = document.getElementById("ongForm");
+    const submitBtn = document.getElementById("ongSubmitBtn");
+    const resetBtn = document.getElementById("resetOngBtn");
+    const refreshBtn = document.getElementById("refreshOngBtn");
+    const iconInput = document.getElementById("ongIcon");
+    const iconLive = document.getElementById("ongIconLive");
+    const progInput = document.getElementById("ongProgress");
+    const progRange = document.getElementById("ongProgressRange");
+    const progVal = document.getElementById("ongProgressVal");
+    const saveOrderBanner = document.getElementById("saveOngOrderBanner");
+    const saveOrderBannerBtn = document.getElementById("saveOngOrderBannerBtn");
+    const discardOrderBtn = document.getElementById("discardOngOrderBtn");
+    let itemsCache = {{ items|tojson }};
+    let isSavingOrder = false;
+
+    function syncProgress(val) {
+        const v = Math.max(0, Math.min(100, parseInt(val || "0", 10) || 0));
+        progInput.value = v;
+        progRange.value = v;
+        progVal.textContent = v;
+    }
+    progRange.addEventListener("input", () => syncProgress(progRange.value));
+    progInput.addEventListener("input", () => syncProgress(progInput.value));
+    iconInput.addEventListener("input", () => {
+        iconLive.className = iconInput.value.trim() || "fas fa-rocket";
+    });
+
+    function refreshNumbers() {
+        const board = document.getElementById("ongBoard");
+        if (!board) return;
+        board.querySelectorAll(".cms-item-card").forEach((c, idx) => {
+            const el = c.querySelector(".ong-order-index");
+            if (el) el.textContent = idx + 1;
+        });
+    }
+
+    async function persistOrder(autoSaved = false) {
+        const board = document.getElementById("ongBoard");
+        if (!board || isSavingOrder) return;
+        const orderedIds = Array.from(board.querySelectorAll(".cms-item-card")).map(c => c.dataset.id);
+        if (!orderedIds.length) return;
+        isSavingOrder = true;
+        try {
+            await adminFetch("/admin/api/ongoing/reorder", {
+                method: "POST",
+                button: saveOrderBannerBtn,
+                loadingText: "Saving...",
+                body: JSON.stringify({ ordered_ids: orderedIds })
+            });
+            if (board.__sortableController) board.__sortableController.markSaved();
+            else if (saveOrderBanner) saveOrderBanner.classList.remove("visible");
+            showToast(autoSaved ? "Ongoing projects order updated!" : "Ongoing projects order saved!");
+        } catch (err) {
+            if (saveOrderBanner) saveOrderBanner.classList.add("visible");
+            showToast(err.message, "error");
+        } finally {
+            isSavingOrder = false;
+        }
+    }
+
+    function wireBoard() {
+        const board = document.getElementById("ongBoard");
+        if (board && window.initSortableBoard) {
+            board.querySelectorAll(".cms-item-card").forEach(c => { c.dataset.id = c.dataset.id || c.dataset.ongId; });
+            window.initSortableBoard({
+                board,
+                banner: saveOrderBanner,
+                itemSelector: ".cms-item-card",
+                handleSelector: ".drag-handle",
+                placeholderText: "Drop ongoing project here",
+                onOrderVisualUpdate: refreshNumbers
+            });
+        }
+    }
+
+    function renderItems(items) {
+        itemsCache = items || [];
+        if (countEl) countEl.textContent = itemsCache.length;
+        if (saveOrderBanner) saveOrderBanner.classList.remove("visible");
+        if (!itemsCache.length) {
+            container.innerHTML = '<div class="empty-state"><i class="fas fa-bars-progress"></i><p>No ongoing projects added yet.</p></div>';
+            return;
+        }
+        const cards = itemsCache.map((item, idx) => {
+            const safeJson = escapeHtml(JSON.stringify(item));
+            const techs = (item.technologies || []).slice(0, 3).map(t => `<span class="tech-mini-pill">${escapeHtml(t)}</span>`).join("");
+            const promoteBtn = item.status !== "archived"
+                ? `<button type="button" class="btn btn-primary btn-sm promote-ong-btn" data-id="${escapeHtml(item.id)}" data-title="${escapeHtml(item.title)}" title="Move to Projects section to add links & deploy"><i class="fas fa-rocket"></i> <span class="skill-edit-label">Deploy</span></button>`
+                : "";
+            const archiveBtn = item.status === "archived"
+                ? `<button type="button" class="btn btn-success btn-sm restore-ong-btn" data-id="${escapeHtml(item.id)}" title="Restore"><i class="fas fa-rotate-left"></i></button>`
+                : `<button type="button" class="btn btn-warning btn-sm archive-ong-btn" data-id="${escapeHtml(item.id)}" title="Archive"><i class="fas fa-box-archive"></i></button>`;
+            return `
+            <div class="cms-item-card is-compact" data-id="${escapeHtml(item.id)}" data-ong-id="${escapeHtml(item.id)}">
+                <div class="skill-drag-compact">
+                    <button type="button" class="drag-handle" title="Drag to reorder"><i class="fas fa-grip-vertical"></i></button>
+                    <span class="order-pill">#<span class="ong-order-index">${idx + 1}</span></span>
+                </div>
+                <div class="cms-item-icon"><i class="${escapeHtml(item.icon || "fas fa-rocket")}"></i></div>
+                <div class="cms-item-body">
+                    <div class="cms-item-head">
+                        <h3>${escapeHtml(item.title)}</h3>
+                        <span class="badge badge-${escapeHtml(item.status)}">${escapeHtml(item.status)}</span>
+                        <span class="badge badge-featured">${escapeHtml(item.stage_label || "")}</span>
+                    </div>
+                    <div class="cms-item-sub">
+                        <span style="display:inline-flex; align-items:center; gap:6px;">
+                            <div class="skill-prof-bar" style="width:68px;"><div class="skill-prof-fill" style="width: ${Number(item.progress || 0)}%;"></div></div>
+                            <strong>${Number(item.progress || 0)}%</strong>
+                        </span>
+                        ${item.timeline_text ? `<span><i class="fas fa-calendar-alt"></i> ${escapeHtml(item.timeline_text)}</span>` : ""}
+                        ${techs}
+                    </div>
+                    ${item.description ? `<p class="cms-item-desc">${escapeHtml(item.description)}</p>` : ""}
+                </div>
+                <div class="action-group">
+                    ${promoteBtn}
+                    <button type="button" class="btn btn-secondary btn-sm edit-ong-btn" data-item="${safeJson}" title="Edit">
+                        <i class="fas fa-pen"></i>
+                    </button>
+                    ${archiveBtn}
+                    <button type="button" class="btn btn-danger btn-sm delete-ong-btn" data-id="${escapeHtml(item.id)}" data-title="${escapeHtml(item.title)}" title="Delete Permanently">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+            </div>`;
+        }).join("");
+        container.innerHTML = `<div class="cms-board is-compact" id="ongBoard">${cards}</div>`;
+        wireBoard();
+    }
+
+    async function loadOngoing(force = false) {
+        if (force || !itemsCache.length) {
+            container.innerHTML = '<div class="skeleton-stack"><div class="skeleton-card"></div><div class="skeleton-card"></div></div>';
+        }
+        try {
+            const res = await adminFetch(`/admin/api/ongoing?refresh=${force ? "1" : "0"}`, {
+                button: force ? refreshBtn : null,
+                loadingText: ""
+            });
+            showDynamicWarning(res.warning || "");
+            renderItems(res.items || []);
+            if (!document.getElementById("ongId").value) {
+                document.getElementById("ongOrder").value = (res.items || []).length + 1;
+            }
+        } catch (err) {
+            container.innerHTML = `<div class="empty-state"><i class="fas fa-triangle-exclamation"></i><p>${escapeHtml(err.message)}</p></div>`;
+            showToast(err.message, "error");
+        }
+    }
+
+    wireBoard();
+    if (NEEDS_HYDRATION) loadOngoing(false);
+    if (refreshBtn) refreshBtn.addEventListener("click", () => loadOngoing(true));
+    if (saveOrderBannerBtn) saveOrderBannerBtn.addEventListener("click", () => persistOrder(false));
+    if (discardOrderBtn) discardOrderBtn.addEventListener("click", () => renderItems(itemsCache));
+
+    function resetForm() {
+        document.getElementById("ongId").value = "";
+        document.getElementById("ongFormTitle").textContent = "Add Ongoing Project";
+        form.reset();
+        syncProgress(45);
+        iconInput.value = "fas fa-rocket";
+        iconLive.className = "fas fa-rocket";
+        document.getElementById("ongOrder").value = itemsCache.length + 1;
+        resetBtn.style.display = "none";
+    }
+    resetBtn.addEventListener("click", resetForm);
+
+    container.addEventListener("click", async function (e) {
+        const editBtn = e.target.closest(".edit-ong-btn");
+        if (editBtn) {
+            const o = JSON.parse(editBtn.dataset.item);
+            document.getElementById("ongId").value = o.id;
+            document.getElementById("ongTitle").value = o.title;
+            document.getElementById("ongDesc").value = o.description || "";
+            document.getElementById("ongStage").value = o.stage_label || "Development";
+            syncProgress(o.progress);
+            iconInput.value = o.icon || "fas fa-rocket";
+            iconLive.className = iconInput.value;
+            document.getElementById("ongTimeline").value = o.timeline_text || "";
+            document.getElementById("ongTech").value = (o.technologies || []).join(", ");
+            document.getElementById("ongOrder").value = o.display_order || 1;
+            document.getElementById("ongStatus").value = o.status;
+            document.getElementById("ongFormTitle").textContent = "Edit Ongoing Project";
+            resetBtn.style.display = "inline-flex";
+            scrollToFormAndHighlight(form, document.getElementById("ongTitle"));
+            return;
+        }
+
+        const promoteBtn = e.target.closest(".promote-ong-btn");
+        if (promoteBtn) {
+            const title = promoteBtn.dataset.title || "this project";
+            const ok = await showConfirmModal({
+                title: "Move to Deployed Projects?",
+                message: `"${title}" will be copied into your Projects section as a Draft so you can add a thumbnail, GitHub/Live URLs, and publish it. This ongoing entry will be archived.`,
+                confirmText: "Move & Fill Details",
+                variant: "primary"
+            });
+            if (!ok) return;
+            try {
+                const res = await adminFetch(`/admin/api/ongoing/${encodeURIComponent(promoteBtn.dataset.id)}/promote`, {
+                    method: "POST",
+                    button: promoteBtn,
+                    loadingText: "Moving..."
+                });
+                showToast(res.message);
+                window.location.href = res.redirect || "/admin/projects";
+            } catch (err) { showToast(err.message, "error"); }
+            return;
+        }
+
+        const archiveBtn = e.target.closest(".archive-ong-btn");
+        if (archiveBtn) {
+            const ok = await showConfirmModal({
+                title: "Archive Ongoing Project?",
+                message: "This ongoing project will be hidden from your homepage. You can restore it anytime.",
+                confirmText: "Yes, Archive",
+                variant: "danger"
+            });
+            if (!ok) return;
+            try {
+                await adminFetch(`/admin/api/ongoing/${encodeURIComponent(archiveBtn.dataset.id)}/archive`, {
+                    method: "POST",
+                    button: archiveBtn,
+                    loadingText: ""
+                });
+                showToast("Ongoing project archived.");
+                await loadOngoing(false);
+            } catch (err) { showToast(err.message, "error"); }
+            return;
+        }
+
+        const restoreBtn = e.target.closest(".restore-ong-btn");
+        if (restoreBtn) {
+            try {
+                await adminFetch(`/admin/api/ongoing/${encodeURIComponent(restoreBtn.dataset.id)}/restore`, {
+                    method: "POST",
+                    button: restoreBtn,
+                    loadingText: ""
+                });
+                showToast("Ongoing project restored.");
+                await loadOngoing(false);
+            } catch (err) { showToast(err.message, "error"); }
+            return;
+        }
+
+        const delBtn = e.target.closest(".delete-ong-btn");
+        if (delBtn) {
+            const ok = await showConfirmModal({
+                title: "Delete Ongoing Project Forever?",
+                message: `Permanently delete "${delBtn.dataset.title || "this item"}" from Google Sheets? This cannot be undone.`,
+                confirmText: "Delete Forever",
+                variant: "danger"
+            });
+            if (!ok) return;
+            try {
+                await adminFetch(`/admin/api/ongoing/${encodeURIComponent(delBtn.dataset.id)}`, {
+                    method: "DELETE",
+                    button: delBtn,
+                    loadingText: ""
+                });
+                showToast("Ongoing project permanently deleted.");
+                await loadOngoing(false);
+            } catch (err) { showToast(err.message, "error"); }
+        }
+    });
+
+    form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const id = document.getElementById("ongId").value.trim();
+        const payload = {
+            title: document.getElementById("ongTitle").value.trim(),
+            description: document.getElementById("ongDesc").value.trim(),
+            stage_label: document.getElementById("ongStage").value.trim(),
+            progress: parseInt(progInput.value || "0", 10),
+            icon: iconInput.value.trim(),
+            timeline_text: document.getElementById("ongTimeline").value.trim(),
+            technologies: document.getElementById("ongTech").value.split(",").map(s => s.trim()).filter(Boolean),
+            display_order: parseInt(document.getElementById("ongOrder").value || "1", 10),
+            status: document.getElementById("ongStatus").value,
+        };
+        try {
+            const res = await adminFetch(id ? `/admin/api/ongoing/${encodeURIComponent(id)}` : "/admin/api/ongoing", {
+                method: id ? "PUT" : "POST",
+                button: submitBtn,
+                loadingText: "Saving...",
+                body: JSON.stringify(payload)
+            });
+            showToast(res.message);
+            resetForm();
+            await loadOngoing(false);
+        } catch (err) { showToast(err.message, "error"); }
+    });
+});
+</script>
+{% endblock %}

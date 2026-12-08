@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <script>
+        const theme = localStorage.getItem('theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', theme);
+        document.documentElement.style.backgroundColor = theme === 'dark' ? '#0f0f1a' : '#ffffff';
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="{{ project.short_description if project else settings.site_description }}">
+    <title>{{ (project.title + ' - ') if project else 'Project Not Found - ' }}{{ profile.full_name or settings.site_title or 'ShubCodeX' }}</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">
+    <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/particles.js/2.0.0/particles.min.js"></script>
+    <link rel="stylesheet" href="{{ asset_url('css/styles.css') }}">
+</head>
+
+<body data-needs-hydration="{{ 'true' if needs_hydration else 'false' }}">
+    <div id="particles-js"></div>
+
+    <div class="preloader">
+        <div class="loader"></div>
+    </div>
+
+    <div class="sidebar">
+        <div class="sidebar-header">
+            <a href="/" class="logo">ShubCodeX</a>
+            <div class="sidebar-close"><i class="fas fa-times"></i></div>
+        </div>
+        <ul class="sidebar-links">
+            <li><a href="/">Home</a></li>
+            <li><a href="/#about">About</a></li>
+            <li><a href="/#resume">Resume</a></li>
+            <li><a href="/#projects">Projects</a></li>
+            <li><a href="/projects" class="active">All Projects</a></li>
+            <li><a href="/#ongoing-projects">Ongoing</a></li>
+            <li><a href="/#services">Services</a></li>
+            <li><a href="/#contact">Contact</a></li>
+        </ul>
+    </div>
+    <div class="overlay"></div>
+
+    <div class="scroll-top">
+        <i class="fas fa-arrow-up"></i>
+    </div>
+
+    <header>
+        <div class="container">
+            <nav>
+                <div class="hamburger">
+                    <i class="fas fa-bars"></i>
+                </div>
+                <a href="/" class="logo">ShubCodeX</a>
+                <ul class="nav-links">
+                    <li><a href="/">Home</a></li>
+                    <li><a href="/#about">About</a></li>
+                    <li><a href="/#resume">Resume</a></li>
+                    <li><a href="/#projects">Projects</a></li>
+                    <li><a href="/projects" class="active">All Projects</a></li>
+                    <li><a href="/#ongoing-projects">Ongoing</a></li>
+                    <li><a href="/#services">Services</a></li>
+                    <li><a href="/#contact">Contact</a></li>
+                </ul>
+                <div class="theme-switch-wrapper">
+                    <label class="theme-switch" for="checkbox">
+                        <input type="checkbox" id="checkbox" />
+                        <div class="slider">
+                            <div class="icons">
+                                <i class="fas fa-sun"></i>
+                                <i class="fas fa-moon"></i>
+                            </div>
+                        </div>
+                    </label>
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <main id="project-detail-page">
+        <div class="container">
+            {% if not project %}
+            <div class="pd-not-found" data-aos="fade-up">
+                <div class="pd-not-found-icon"><i class="fas fa-folder-open"></i></div>
+                <h1>Project Not Found</h1>
+                <p>This project may have been moved, unpublished, or the link is incorrect.</p>
+                <div class="pd-actions" style="justify-content: center;">
+                    <a href="/projects" class="btn"><i class="fas fa-arrow-left"></i> Browse All Projects</a>
+                    <a href="/" class="btn btn-outline">Back to Home</a>
+                </div>
+            </div>
+            {% else %}
+            {% set thumb_clean = (project.thumbnail_url or '')|trim %}
+            {% set gallery_slides = [] %}
+            {% set seen_slides = [] %}
+            {% for shot in project.screenshots %}
+                {% set shot_clean = (shot or '')|trim %}
+                {% if shot_clean and shot_clean != thumb_clean and shot_clean not in seen_slides %}
+                    {% set _ = seen_slides.append(shot_clean) %}
+                    {% set _ = gallery_slides.append({'src': shot_clean, 'caption': project.title + ' — Screenshot ' + ((gallery_slides|length + 1)|string)}) %}
+                {% endif %}
+            {% endfor %}
+            {% if not gallery_slides and thumb_clean %}
+                {% set _ = gallery_slides.append({'src': thumb_clean, 'caption': project.title + ' — Cover Preview'}) %}
+            {% endif %}
+            {% if not gallery_slides %}
+                {% set _ = gallery_slides.append({'src': empty_image_url, 'caption': project.title}) %}
+            {% endif %}
+
+            {% set case_fields = [
+                ("Problem Statement", project.problem_statement, "fas fa-bullseye", "accent-rose", "normal"),
+                ("Project Objective", project.objective, "fas fa-flag-checkered", "accent-indigo", "normal"),
+                ("My Contribution", project.contribution, "fas fa-user-gear", "accent-violet", "normal"),
+                ("Architecture Overview", project.architecture_overview, "fas fa-sitemap", "accent-cyan", "wide"),
+                ("Dataset Information", project.dataset_info, "fas fa-database", "accent-teal", "normal"),
+                ("Algorithms & Models", project.algorithms_models, "fas fa-brain", "accent-purple", "normal"),
+                ("Evaluation Metrics", project.evaluation_metrics, "fas fa-chart-line", "accent-emerald", "wide"),
+                ("Challenges", project.challenges, "fas fa-triangle-exclamation", "accent-amber", "normal"),
+                ("Solutions", project.solutions, "fas fa-lightbulb", "accent-sky", "normal"),
+                ("Key Learnings", project.key_learnings, "fas fa-graduation-cap", "accent-indigo", "normal"),
+                ("Future Improvements", project.future_improvements, "fas fa-rocket", "accent-pink", "normal"),
+            ] %}
+            {% set filled_cases = case_fields | selectattr('1') | list %}
+
+            <!-- Hero Case-Study Banner + Auto-Sliding Screenshot Carousel -->
+            <section class="pd-hero-card">
+                <div class="pd-hero-info">
+                    <h1 class="pd-title">{{ project.title }}</h1>
+
+                    <div class="pd-badges-row">
+                        {% for cat in project.categories %}
+                        <span class="pd-cat-pill">{{ category_map.get(cat, cat|replace('-', ' ')|title) }}</span>
+                        {% endfor %}
+                        {% if project.featured %}
+                        <span class="pd-flag-pill"><i class="fas fa-star"></i> Featured</span>
+                        {% endif %}
+                        {% if video_embed %}
+                        <span class="pd-flag-pill pd-video-pill"><i class="fas fa-circle-play"></i> Demo Video</span>
+                        {% endif %}
+                        {% if shorts_embed %}
+                        <span class="pd-flag-pill pd-video-pill"><i class="fas fa-film"></i> Shorts</span>
+                        {% endif %}
+                    </div>
+
+                    <p class="pd-short-summary">{{ project.short_description }}</p>
+
+                    <div class="pd-actions">
+                        {% if project.live_url %}
+                        <a href="{{ project.live_url }}" target="_blank" rel="noopener noreferrer" class="btn pd-btn-live">
+                            <span class="live-dot"></span> Live Project
+                        </a>
+                        {% endif %}
+                        {% if project.github_url %}
+                        <a href="{{ project.github_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline pd-btn-action">
+                            <i class="fab fa-github"></i> View Code
+                        </a>
+                        {% endif %}
+                        {% if project.demo_url %}
+                        <a href="{{ project.demo_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline pd-btn-action">
+                            <i class="fas fa-flask"></i> Interactive Demo
+                        </a>
+                        {% endif %}
+                        {% if project.docs_url %}
+                        <a href="{{ project.docs_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline pd-btn-action">
+                            <i class="fas fa-book-open"></i> Documentation
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Auto-Sliding Screenshots Carousel (Pauses on Hover, Click Slide to Lightbox) -->
+                <div class="pd-hero-media">
+                    <div class="pd-carousel" id="pdMediaCarousel" data-slide-count="{{ gallery_slides|length }}">
+                        <div class="pd-carousel-viewport">
+                            <div class="pd-carousel-track" id="pdCarouselTrack">
+                                {% for slide in gallery_slides %}
+                                <button type="button" class="pd-carousel-slide pd-lightbox-trigger" data-lightbox-src="{{ slide.src }}" data-lightbox-caption="{{ slide.caption }}" aria-label="Open {{ slide.caption }}">
+                                    <img src="{{ slide.src }}" alt="{{ slide.caption }}">
+                                </button>
+                                {% endfor %}
+                            </div>
+                            {% if gallery_slides|length > 1 %}
+                            <button type="button" class="pd-carousel-arrow pd-carousel-prev" id="pdCarouselPrev" aria-label="Previous screenshot">
+                                <i class="fas fa-chevron-left"></i>
+                            </button>
+                            <button type="button" class="pd-carousel-arrow pd-carousel-next" id="pdCarouselNext" aria-label="Next screenshot">
+                                <i class="fas fa-chevron-right"></i>
+                            </button>
+                            <span class="pd-carousel-counter" id="pdCarouselCounter">1 / {{ gallery_slides|length }}</span>
+                            {% endif %}
+                        </div>
+
+                        {% if gallery_slides|length > 1 %}
+                        <div class="pd-carousel-footer">
+                            <div class="pd-carousel-dots" id="pdCarouselDots" role="tablist" aria-label="Screenshot slides">
+                                {% for slide in gallery_slides %}
+                                <button type="button" class="pd-carousel-dot {{ 'active' if loop.first }}" data-slide-idx="{{ loop.index0 }}" aria-label="Slide {{ loop.index }}"></button>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </section>
+
+            <!-- Visual Quick Highlights Bar -->
+            <div class="pd-highlights-strip">
+                <div class="pd-highlight-pill">
+                    <span class="pd-hl-icon"><i class="fas fa-layer-group"></i></span>
+                    <div>
+                        <small>Category</small>
+                        <strong>{{ category_map.get(project.category, project.category|replace('-', ' ')|title) }}</strong>
+                    </div>
+                </div>
+                <div class="pd-highlight-pill">
+                    <span class="pd-hl-icon"><i class="fas fa-code"></i></span>
+                    <div>
+                        <small>Tech Stack</small>
+                        <strong>{{ project.technologies|length }} Technologies</strong>
+                    </div>
+                </div>
+                <div class="pd-highlight-pill">
+                    <span class="pd-hl-icon"><i class="fas fa-diagram-project"></i></span>
+                    <div>
+                        <small>Case Study</small>
+                        <strong>{{ filled_cases|length }} Sections Documented</strong>
+                    </div>
+                </div>
+                <div class="pd-highlight-pill">
+                    <span class="pd-hl-icon"><i class="fas fa-images"></i></span>
+                    <div>
+                        <small>Visuals &amp; Demos</small>
+                        <strong>{{ gallery_slides|length }} Screen{{ 's' if gallery_slides|length != 1 }}{% if video_embed %} · Video{% endif %}{% if shorts_embed %} · Shorts{% endif %}</strong>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Unified Tabbed Demo Video & Shorts Showcase Container -->
+            {% if video_embed or shorts_embed %}
+            <section id="pd-media-showcase" class="pd-section-card pd-video-section" data-aos="fade-up" data-aos-duration="600">
+                <div class="pd-section-head">
+                    <div class="pd-section-title-group">
+                        <span class="pd-section-icon pd-yt-icon"><i class="fas fa-circle-play"></i></span>
+                        <div>
+                            <h2>{% if video_embed and shorts_embed %}Project Video &amp; Shorts{% elif video_embed %}Demo Video{% else %}Shorts Showcase{% endif %}</h2>
+                            <p>{% if video_embed and shorts_embed %}Switch between full walkthrough video &amp; vertical shorts{% elif video_embed %}Full walkthrough — use center or bar button to Play/Pause{% else %}Quick vertical demo clip — use center or bar button to Play/Pause{% endif %}</p>
+                        </div>
+                    </div>
+                    {% if video_embed and shorts_embed %}
+                    <div class="pd-video-tabs" role="tablist" aria-label="Video showcase tabs">
+                        <button type="button" class="pd-video-tab active" data-media-tab="video" role="tab" aria-selected="true" aria-controls="project-video">
+                            <i class="fas fa-circle-play"></i> Demo Video
+                        </button>
+                        <button type="button" class="pd-video-tab" data-media-tab="shorts" role="tab" aria-selected="false" aria-controls="project-shorts">
+                            <i class="fas fa-mobile-screen-button"></i> Shorts
+                        </button>
+                    </div>
+                    {% endif %}
+                </div>
+
+                <div class="pd-media-panels">
+                    {% if video_embed %}
+                    <div id="project-video" class="pd-media-panel active" data-media-panel="video" role="tabpanel">
+                        <div class="pd-yt-player pd-yt-landscape" data-yt-player data-video-id="{{ video_embed.video_id }}">
+                            <div class="pd-yt-stage">
+                                <div class="pd-yt-target" id="ytTargetVideo"></div>
+                                <div class="pd-yt-shield">
+                                    <button type="button" class="pd-yt-center-badge" aria-label="Play or pause video">
+                                        <i class="fas fa-play"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="pd-yt-bar">
+                                <button type="button" class="pd-yt-play-btn" aria-label="Play or pause">
+                                    <i class="fas fa-play"></i>
+                                </button>
+                                <div class="pd-yt-progress" role="slider" aria-label="Video progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+                                    <div class="pd-yt-progress-track">
+                                        <div class="pd-yt-progress-fill"></div>
+                                        <div class="pd-yt-progress-thumb"></div>
+                                    </div>
+                                </div>
+                                <div class="pd-yt-settings-wrap">
+                                    <button type="button" class="pd-yt-settings-btn" aria-label="Video settings" aria-expanded="false" title="Settings">
+                                        <i class="fas fa-gear"></i>
+                                    </button>
+                                    <div class="pd-yt-settings-menu" role="menu">
+                                        <div class="pd-yt-menu-view active" data-view="main">
+                                            <button type="button" class="pd-yt-menu-row" data-goto="quality">
+                                                <span class="pd-yt-row-left"><i class="fas fa-sliders"></i> Quality</span>
+                                                <span class="pd-yt-row-right"><span class="pd-yt-quality-label">Auto (1080p)</span> <i class="fas fa-chevron-right"></i></span>
+                                            </button>
+                                            <button type="button" class="pd-yt-menu-row" data-goto="speed">
+                                                <span class="pd-yt-row-left"><i class="fas fa-gauge-high"></i> Playback Speed</span>
+                                                <span class="pd-yt-row-right"><span class="pd-yt-speed-label">Normal</span> <i class="fas fa-chevron-right"></i></span>
+                                            </button>
+                                            <button type="button" class="pd-yt-menu-row pd-yt-captions-opt" aria-pressed="false">
+                                                <span class="pd-yt-row-left"><i class="fas fa-closed-captioning"></i> Captions</span>
+                                                <span class="pd-yt-row-right"><span class="pd-yt-captions-label">Off</span></span>
+                                            </button>
+                                            <button type="button" class="pd-yt-mute-opt">
+                                                <i class="fas fa-volume-high"></i> <span>Mute Audio</span>
+                                            </button>
+                                        </div>
+                                        <div class="pd-yt-menu-view" data-view="quality">
+                                            <button type="button" class="pd-yt-back-row" data-goto="main">
+                                                <i class="fas fa-chevron-left"></i> Quality
+                                            </button>
+                                            <div class="pd-yt-options-list pd-yt-quality-list">
+                                                <button type="button" class="pd-yt-option" data-quality="default"><span>Auto</span><i class="fas fa-check"></i></button>
+                                                <button type="button" class="pd-yt-option active" data-quality="hd1080"><span>1080p HD</span><i class="fas fa-check"></i></button>
+                                                <button type="button" class="pd-yt-option" data-quality="hd720"><span>720p HD</span><i class="fas fa-check"></i></button>
+                                                <button type="button" class="pd-yt-option" data-quality="large"><span>480p</span><i class="fas fa-check"></i></button>
+                                                <button type="button" class="pd-yt-option" data-quality="medium"><span>360p</span><i class="fas fa-check"></i></button>
+                                                <button type="button" class="pd-yt-option" data-quality="small"><span>240p</span><i class="fas fa-check"></i></button>
+                                            </div>
+                                        </div>
+                                        <div class="pd-yt-menu-view" data-view="speed">
+                                            <button type="button" class="pd-yt-back-row" data-goto="main">
+                                                <i class="fas fa-chevron-left"></i> Playback Speed
+                                            </button>
+                                            <div class="pd-yt-options-list">
+                                                <button type="button" class="pd-yt-option pd-yt-speed-opt" data-rate="0.5"><span>0.5x</span><i class="fas fa-check"></i></button>
+                                                <button type="button" class="pd-yt-option pd-yt-speed-opt" data-rate="0.75"><span>0.75x</span><i class="fas fa-check"></i></button>
+                                                <button type="button" class="pd-yt-option pd-yt-speed-opt active" data-rate="1"><span>Normal</span><i class="fas fa-check"></i></button>
+                                                <button type="button" class="pd-yt-option pd-yt-speed-opt" data-rate="1.25"><span>1.25x</span><i class="fas fa-check"></i></button>
+                                                <button type="button" class="pd-yt-option pd-yt-speed-opt" data-rate="1.5"><span>1.5x</span><i class="fas fa-check"></i></button>
+                                                <button type="button" class="pd-yt-option pd-yt-speed-opt" data-rate="2"><span>2x</span><i class="fas fa-check"></i></button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <button type="button" class="pd-yt-fs-btn" aria-label="Toggle fullscreen" title="Fullscreen">
+                                    <i class="fas fa-expand"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    {% if shorts_embed %}
+                    <div id="project-shorts" class="pd-media-panel {{ 'active' if not video_embed }}" data-media-panel="shorts" role="tabpanel">
+                        <div class="pd-reel-showcase">
+                            <div class="pd-reel-bezel">
+                                <div class="pd-yt-player pd-yt-vertical" data-yt-player data-video-id="{{ shorts_embed.video_id }}">
+                                    <div class="pd-yt-stage">
+                                        <div class="pd-yt-target" id="ytTargetShorts"></div>
+                                        <div class="pd-yt-shield">
+                                            <button type="button" class="pd-yt-center-badge" aria-label="Play or pause short">
+                                                <i class="fas fa-play"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="pd-yt-bar">
+                                        <button type="button" class="pd-yt-play-btn" aria-label="Play or pause">
+                                            <i class="fas fa-play"></i>
+                                        </button>
+                                        <div class="pd-yt-progress" role="slider" aria-label="Shorts progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+                                            <div class="pd-yt-progress-track">
+                                                <div class="pd-yt-progress-fill"></div>
+                                                <div class="pd-yt-progress-thumb"></div>
+                                            </div>
+                                        </div>
+                                        <div class="pd-yt-settings-wrap">
+                                            <button type="button" class="pd-yt-settings-btn" aria-label="Shorts settings" aria-expanded="false" title="Settings">
+                                                <i class="fas fa-gear"></i>
+                                            </button>
+                                            <div class="pd-yt-settings-menu" role="menu">
+                                                <div class="pd-yt-menu-view active" data-view="main">
+                                                    <button type="button" class="pd-yt-menu-row" data-goto="quality">
+                                                        <span class="pd-yt-row-left"><i class="fas fa-sliders"></i> Quality</span>
+                                                        <span class="pd-yt-row-right"><span class="pd-yt-quality-label">Auto (1080p)</span> <i class="fas fa-chevron-right"></i></span>
+                                                    </button>
+                                                    <button type="button" class="pd-yt-menu-row" data-goto="speed">
+                                                        <span class="pd-yt-row-left"><i class="fas fa-gauge-high"></i> Playback Speed</span>
+                                                        <span class="pd-yt-row-right"><span class="pd-yt-speed-label">Normal</span> <i class="fas fa-chevron-right"></i></span>
+                                                    </button>
+                                                    <button type="button" class="pd-yt-menu-row pd-yt-captions-opt" aria-pressed="false">
+                                                        <span class="pd-yt-row-left"><i class="fas fa-closed-captioning"></i> Captions</span>
+                                                        <span class="pd-yt-row-right"><span class="pd-yt-captions-label">Off</span></span>
+                                                    </button>
+                                                    <button type="button" class="pd-yt-mute-opt">
+                                                        <i class="fas fa-volume-high"></i> <span>Mute Audio</span>
+                                                    </button>
+                                                </div>
+                                                <div class="pd-yt-menu-view" data-view="quality">
+                                                    <button type="button" class="pd-yt-back-row" data-goto="main">
+                                                        <i class="fas fa-chevron-left"></i> Quality
+                                                    </button>
+                                                    <div class="pd-yt-options-list pd-yt-quality-list">
+                                                        <button type="button" class="pd-yt-option active" data-quality="default"><span>Auto</span><i class="fas fa-check"></i></button>
+                                                        <button type="button" class="pd-yt-option" data-quality="hd1080"><span>1080p HD</span><i class="fas fa-check"></i></button>
+                                                        <button type="button" class="pd-yt-option" data-quality="hd720"><span>720p HD</span><i class="fas fa-check"></i></button>
+                                                        <button type="button" class="pd-yt-option" data-quality="large"><span>480p</span><i class="fas fa-check"></i></button>
+                                                        <button type="button" class="pd-yt-option" data-quality="medium"><span>360p</span><i class="fas fa-check"></i></button>
+                                                        <button type="button" class="pd-yt-option" data-quality="small"><span>240p</span><i class="fas fa-check"></i></button>
+                                                    </div>
+                                                </div>
+                                                <div class="pd-yt-menu-view" data-view="speed">
+                                                    <button type="button" class="pd-yt-back-row" data-goto="main">
+                                                        <i class="fas fa-chevron-left"></i> Playback Speed
+                                                    </button>
+                                                    <div class="pd-yt-options-list">
+                                                        <button type="button" class="pd-yt-option pd-yt-speed-opt" data-rate="0.5"><span>0.5x</span><i class="fas fa-check"></i></button>
+                                                        <button type="button" class="pd-yt-option pd-yt-speed-opt" data-rate="0.75"><span>0.75x</span><i class="fas fa-check"></i></button>
+                                                        <button type="button" class="pd-yt-option pd-yt-speed-opt active" data-rate="1"><span>Normal</span><i class="fas fa-check"></i></button>
+                                                        <button type="button" class="pd-yt-option pd-yt-speed-opt" data-rate="1.25"><span>1.25x</span><i class="fas fa-check"></i></button>
+                                                        <button type="button" class="pd-yt-option pd-yt-speed-opt" data-rate="1.5"><span>1.5x</span><i class="fas fa-check"></i></button>
+                                                        <button type="button" class="pd-yt-option pd-yt-speed-opt" data-rate="2"><span>2x</span><i class="fas fa-check"></i></button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <button type="button" class="pd-yt-fs-btn" aria-label="Toggle fullscreen" title="Fullscreen">
+                                            <i class="fas fa-expand"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="pd-reel-aside">
+                                <span class="pd-reel-badge"><i class="fas fa-film"></i> Shorts Highlight</span>
+                                <h3>{{ project.title }} — Quick Highlight</h3>
+                                <p>{{ project.short_description }}</p>
+                                {% if project.tags %}
+                                <div class="pd-reel-tags">
+                                    {% for tag in project.tags[:8] %}
+                                    <span class="project-tag"><i class="{{ tag.icon }}"></i> {{ tag.name }}</span>
+                                    {% endfor %}
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </section>
+            {% endif %}
+
+            <!-- Redesigned Overview & Tech Stack Bento -->
+            <section class="pd-overview-bento" data-aos="fade-up" data-aos-duration="600">
+                <div class="pd-overview-main">
+                    <div class="pd-card-eyebrow"><i class="fas fa-sparkles"></i> Deep Dive</div>
+                    <h2>Project Overview</h2>
+                    <div class="pd-overview-story">
+                        {% for para in full_paragraphs %}
+                        <p>{{ para }}</p>
+                        {% endfor %}
+                    </div>
+                    {% if project.objective %}
+                    <div class="pd-overview-callout">
+                        <span class="pd-callout-icon"><i class="fas fa-bullseye"></i></span>
+                        <div>
+                            <strong>Core Goal</strong>
+                            <p>{{ project.objective }}</p>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+
+                <aside class="pd-stack-panel">
+                    <div class="pd-card-eyebrow"><i class="fas fa-microchip"></i> Architecture &amp; Stack</div>
+                    <h2>Tech Stack</h2>
+                    {% if project.tags %}
+                    <div class="pd-stack-grid">
+                        {% for tag in project.tags %}
+                        <div class="pd-stack-chip">
+                            <span class="pd-stack-chip-icon"><i class="{{ tag.icon }}"></i></span>
+                            <span>{{ tag.name }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="pd-muted">Technologies will be listed here soon.</p>
+                    {% endif %}
+
+                    <div class="pd-spec-card">
+                        <div class="pd-spec-row">
+                            <span><i class="fas fa-folder"></i> Categories</span>
+                            <strong>{{ project.categories | map('replace', '-', ' ') | map('title') | join(' · ') }}</strong>
+                        </div>
+                        <div class="pd-spec-row">
+                            <span><i class="fas fa-signal"></i> Status</span>
+                            <strong class="pd-spec-live"><span class="pd-status-dot"></span> Live &amp; Published</strong>
+                        </div>
+                        {% if project.updated_at %}
+                        <div class="pd-spec-row">
+                            <span><i class="fas fa-calendar-check"></i> Updated</span>
+                            <strong>{{ project.updated_at[:10] }}</strong>
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    {% if project.live_url or project.github_url %}
+                    <div class="pd-stack-links">
+                        {% if project.live_url %}
+                        <a href="{{ project.live_url }}" target="_blank" rel="noopener noreferrer" class="pd-mini-btn pd-mini-primary">
+                            <i class="fas fa-arrow-up-right-from-square"></i> Open App
+                        </a>
+                        {% endif %}
+                        {% if project.github_url %}
+                        <a href="{{ project.github_url }}" target="_blank" rel="noopener noreferrer" class="pd-mini-btn">
+                            <i class="fab fa-github"></i> Source Code
+                        </a>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </aside>
+            </section>
+
+            <!-- Clean Editorial Case Study Breakdown -->
+            {% if filled_cases %}
+            <section class="pd-case-section" id="pdCaseStudy" data-aos="fade-up" data-aos-duration="600">
+                <div class="pd-case-doc">
+                    <div class="pd-case-heading">
+                        <div>
+                            <span class="pd-card-eyebrow"><i class="fas fa-book-open"></i> Case Study</span>
+                            <h2>Case Study <span>Breakdown</span></h2>
+                            <p>Complete walkthrough of the problem, architecture, data, metrics &amp; takeaways</p>
+                        </div>
+                    </div>
+
+                    <div class="pd-case-list">
+                        {% for label, value, icon, tone, span_kind in filled_cases %}
+                        <article class="pd-case-entry">
+                            <div class="pd-case-entry-head">
+                                <span class="pd-case-index">{{ '%02d' % loop.index }}</span>
+                                <h3><i class="{{ icon }}"></i> {{ label }}</h3>
+                            </div>
+                            <p class="pd-case-entry-body">{{ value }}</p>
+                        </article>
+                        {% endfor %}
+                    </div>
+                </div>
+            </section>
+            {% endif %}
+
+            <!-- Redesigned More Projects Showcase -->
+            {% if related_projects %}
+            <section class="pd-related-section" data-aos="fade-up" data-aos-duration="600">
+                <div class="pd-related-head">
+                    <div>
+                        <span class="pd-card-eyebrow"><i class="fas fa-compass"></i> Keep Exploring</span>
+                        <h2>More <span>Projects</span></h2>
+                        <p>Discover other AI/ML &amp; full-stack builds from the portfolio</p>
+                    </div>
+                    <a href="/projects" class="pd-view-all-pill">
+                        View All <i class="fas fa-arrow-right"></i>
+                    </a>
+                </div>
+                <div class="pd-related-grid">
+                    {% for rel in related_projects %}
+                    <a href="/projects/{{ rel.slug or rel.id }}" class="pd-related-card">
+                        <div class="pd-related-img">
+                            <img src="{{ rel.thumbnail_url or empty_image_url }}" alt="{{ rel.image_alt or rel.title }}" loading="lazy">
+                            <span class="pd-related-cat">{{ category_map.get(rel.category, rel.category|replace('-', ' ')|title) }}</span>
+                            {% if rel.video_url or rel.shorts_url %}
+                            <span class="pd-related-vid"><i class="fas fa-circle-play"></i> {{ 'Shorts' if rel.shorts_url and not rel.video_url else 'Demo' }}</span>
+                            {% endif %}
+                        </div>
+                        <div class="pd-related-body">
+                            <h3>{{ rel.title }}</h3>
+                            <p>{{ rel.short_description }}</p>
+                            {% if rel.tags %}
+                            <div class="pd-related-tags">
+                                {% for t in rel.tags[:3] %}
+                                <span><i class="{{ t.icon }}"></i> {{ t.name }}</span>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                            <div class="pd-related-foot">
+                                <span>View Case Study</span>
+                                <i class="fas fa-arrow-right"></i>
+                            </div>
+                        </div>
+                    </a>
+                    {% endfor %}
+                </div>
+            </section>
+            {% endif %}
+
+            <!-- Bottom Collaboration CTA -->
+            <section class="pd-cta-banner" data-aos="fade-up" data-aos-duration="600">
+                <div>
+                    <h3>Interested in a similar AI/ML or Web solution?</h3>
+                    <p>Let's discuss your idea, architecture, or deployment needs.</p>
+                </div>
+                <div class="pd-actions">
+                    <a href="/#contact" class="btn"><i class="fas fa-paper-plane"></i> Get in Touch</a>
+                    <a href="/projects" class="btn btn-outline">Browse All Projects</a>
+                </div>
+            </section>
+            {% endif %}
+        </div>
+    </main>
+
+    <!-- Full-screen Image Lightbox -->
+    <div id="pdLightbox" class="pd-lightbox" role="dialog" aria-modal="true" aria-label="Image preview">
+        <button type="button" class="pd-lightbox-close" id="pdLightboxClose" aria-label="Close image preview">&times;</button>
+        <button type="button" class="pd-lightbox-nav pd-lightbox-prev" id="pdLightboxPrev" aria-label="Previous image"><i class="fas fa-chevron-left"></i></button>
+        <div class="pd-lightbox-stage">
+            <img id="pdLightboxImg" src="{{ empty_image_url }}" alt="Enlarged project visual">
+            <p id="pdLightboxCaption"></p>
+        </div>
+        <button type="button" class="pd-lightbox-nav pd-lightbox-next" id="pdLightboxNext" aria-label="Next image"><i class="fas fa-chevron-right"></i></button>
+    </div>
+
+    <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+    <footer>
+        <div class="container">
+            <div class="footer-content">
+                <a href="/" class="footer-logo">ShubCodeX</a>
+                <p id="footerDescription" class="{% if not settings.site_description %}is-hidden{% endif %}">{{ settings.site_description }}</p>
+                <div class="social-links" id="footerSocialLinks">
+                    {% if profile.github_url %}<a href="{{ profile.github_url }}" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><i class="fab fa-github"></i></a>{% endif %}
+                    {% if profile.linkedin_url %}<a href="{{ profile.linkedin_url }}" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn"><i class="fab fa-linkedin"></i></a>{% endif %}
+                    {% if profile.kaggle_url %}<a href="{{ profile.kaggle_url }}" target="_blank" rel="noopener noreferrer" aria-label="Kaggle"><i class="fab fa-kaggle"></i></a>{% endif %}
+                    {% if profile.twitter_url %}<a href="{{ profile.twitter_url }}" target="_blank" rel="noopener noreferrer" aria-label="Twitter"><i class="fa-brands fa-x-twitter"></i></a>{% endif %}
+                    {% for extra in profile.other_social_links %}
+                    <a href="{{ extra.url }}" target="_blank" rel="noopener noreferrer" title="{{ extra.label }}"><i class="{{ extra.icon or 'fas fa-link' }}"></i></a>
+                    {% endfor %}
+                </div>
+                <div class="footer-bottom">
+                    <p id="footerCopyright">&copy; {{ profile.full_name or settings.site_title or 'ShubCodeX' }}. All rights reserved.</p>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <div class="page-transition"></div>
+
+    <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
+    <script src="{{ asset_url('js/projectsData.js') }}"></script>
+    <script src="{{ asset_url('js/scripts.js') }}"></script>
+</body>
+
+</html>

@@ -1,0 +1,39 @@
+# Secrets & Local Credentials (NEVER commit)
+.env
+.env.*
+!.env.example
+creds.json
+*service-account*.json
+*credentials*.json
+*.json.bak
+
+# Runtime Cache, Logs & Local Uploads
+instance/
+static/uploads/
+*.log
+*.tmp
+*.bak
+
+# Python, Virtual Environments & Testing Artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+ENV/
+pyrefly.toml
+
+# Personal Narration Notes & Editor / OS Files
+VIDEO_NARRATION_SCRIPT.md
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,404 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Services{% endblock %}
+{% block page_title %}Services Management{% endblock %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-ghost btn-sm" id="refreshSrvBtn" title="Sync from Google Sheets">
+    <i class="fas fa-rotate"></i> <span class="topbar-btn-label">Refresh</span>
+</button>
+{% endblock %}
+
+{% block content %}
+<div class="two-col-grid">
+    <div class="panel-card">
+        <div class="panel-header">
+            <div>
+                <div class="panel-title">Offered Services (<span id="srvCount">{{ items|length }}</span>)</div>
+                <div class="form-help">Drag cards via <i class="fas fa-grip-vertical"></i> to reorder services &amp; contact dropdown options.</div>
+            </div>
+        </div>
+
+        <div class="save-order-banner" id="saveSrvOrderBanner">
+            <div style="display:flex; align-items:center; gap:10px; font-size:13.5px;">
+                <i class="fas fa-arrows-up-down-left-right" style="color:var(--accent-start);"></i>
+                <span>Services order changed.</span>
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button type="button" class="btn btn-ghost btn-sm" id="discardSrvOrderBtn">Reset</button>
+                <button type="button" class="btn btn-primary btn-sm" id="saveSrvOrderBannerBtn"><i class="fas fa-check"></i> Save Order</button>
+            </div>
+        </div>
+
+        <div id="srvListContainer">
+            {% if needs_hydration %}
+            <div class="skeleton-stack">
+                <div class="skeleton-card"></div>
+                <div class="skeleton-card"></div>
+            </div>
+            {% elif items %}
+            <div class="cms-board" id="srvBoard">
+                {% for item in items %}
+                <div class="cms-item-card" data-id="{{ item.id }}" data-srv-id="{{ item.id }}">
+                    <div class="skill-drag-compact">
+                        <button type="button" class="drag-handle" title="Drag to reorder"><i class="fas fa-grip-vertical"></i></button>
+                        <span class="order-pill">#<span class="srv-order-index">{{ loop.index }}</span></span>
+                    </div>
+
+                    <div class="cms-item-icon">
+                        <i class="{{ item.icon }}"></i>
+                    </div>
+
+                    <div class="cms-item-body">
+                        <div class="cms-item-head">
+                            <h3>{{ item.title }}</h3>
+                            <span class="badge badge-{{ item.status }}">{{ item.status }}</span>
+                            {% if item.starting_price %}
+                            <span class="cms-price-pill">{{ item.currency }}{{ item.starting_price }}</span>
+                            {% endif %}
+                        </div>
+                        {% if item.description %}
+                        <p class="cms-item-desc">{{ item.description }}</p>
+                        {% endif %}
+                        {% if item.features %}
+                        <div class="cms-item-tags">
+                            {% for feat in item.features %}
+                            <span class="tech-mini-pill"><i class="fas fa-check"></i> {{ feat }}</span>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="action-group">
+                        <button type="button" class="btn btn-secondary btn-sm edit-srv-btn" data-item='{{ item|tojson }}'>
+                            <i class="fas fa-pen"></i> <span class="skill-edit-label">Edit</span>
+                        </button>
+                        {% if item.status == 'archived' %}
+                        <button type="button" class="btn btn-success btn-sm restore-srv-btn" data-id="{{ item.id }}" title="Restore">
+                            <i class="fas fa-rotate-left"></i>
+                        </button>
+                        {% else %}
+                        <button type="button" class="btn btn-warning btn-sm archive-srv-btn" data-id="{{ item.id }}" title="Archive">
+                            <i class="fas fa-box-archive"></i>
+                        </button>
+                        {% endif %}
+                        <button type="button" class="btn btn-danger btn-sm delete-srv-btn" data-id="{{ item.id }}" data-title="{{ item.title }}" title="Delete Permanently">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state"><i class="fas fa-wand-magic-sparkles"></i><p>No services configured.</p></div>
+            {% endif %}
+        </div>
+    </div>
+
+    <form class="panel-card sticky-preview" id="srvForm">
+        <div class="panel-header">
+            <div class="panel-title" id="srvFormTitle">Add Service</div>
+            <button type="button" class="btn btn-ghost btn-sm" id="resetSrvBtn" style="display:none;">Cancel</button>
+        </div>
+        <input type="hidden" id="srvId">
+        <div class="form-group">
+            <label class="form-label" for="srvTitle">Service Title *</label>
+            <div class="input-icon-wrap">
+                <i class="fas fa-wand-magic-sparkles" id="srvIconLive"></i>
+                <input type="text" id="srvTitle" class="form-input" placeholder="e.g. AI Model Development" required>
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="srvDesc">Description</label>
+            <textarea id="srvDesc" class="form-textarea" rows="3" placeholder="What value this service delivers..."></textarea>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="srvIcon">Font Awesome Icon Class</label>
+            <input type="text" id="srvIcon" class="form-input" placeholder="fas fa-robot">
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="srvFeatures">Features (one per line or comma-separated)</label>
+            <textarea id="srvFeatures" class="form-textarea" rows="3" placeholder="Predictive Analytics&#10;API Development"></textarea>
+        </div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="srvPrice">Starting Price</label>
+                <input type="text" id="srvPrice" class="form-input" placeholder="750">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="srvCurrency">Currency</label>
+                <input type="text" id="srvCurrency" class="form-input" value="$">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="srvOrder">Display Order</label>
+                <input type="number" id="srvOrder" class="form-input" value="{{ items|length + 1 }}" min="1">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="srvStatus">Status</label>
+                <select id="srvStatus" class="form-select">
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                    <option value="archived">Archived</option>
+                </select>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="srvSubmitBtn"><i class="fas fa-floppy-disk"></i> Save Service</button>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const NEEDS_HYDRATION = {{ 'true' if needs_hydration else 'false' }};
+    const container = document.getElementById("srvListContainer");
+    const countEl = document.getElementById("srvCount");
+    const form = document.getElementById("srvForm");
+    const submitBtn = document.getElementById("srvSubmitBtn");
+    const resetBtn = document.getElementById("resetSrvBtn");
+    const refreshBtn = document.getElementById("refreshSrvBtn");
+    const iconInput = document.getElementById("srvIcon");
+    const iconLive = document.getElementById("srvIconLive");
+    const saveOrderBanner = document.getElementById("saveSrvOrderBanner");
+    const saveOrderBannerBtn = document.getElementById("saveSrvOrderBannerBtn");
+    const discardOrderBtn = document.getElementById("discardSrvOrderBtn");
+    let itemsCache = {{ items|tojson }};
+    let isSavingOrder = false;
+
+    iconInput.addEventListener("input", () => {
+        iconLive.className = iconInput.value.trim() || "fas fa-wand-magic-sparkles";
+    });
+
+    function refreshNumbers() {
+        const board = document.getElementById("srvBoard");
+        if (!board) return;
+        board.querySelectorAll(".cms-item-card").forEach((c, idx) => {
+            const el = c.querySelector(".srv-order-index");
+            if (el) el.textContent = idx + 1;
+        });
+    }
+
+    async function persistOrder(autoSaved = false) {
+        const board = document.getElementById("srvBoard");
+        if (!board || isSavingOrder) return;
+        const orderedIds = Array.from(board.querySelectorAll(".cms-item-card")).map(c => c.dataset.id);
+        if (!orderedIds.length) return;
+        isSavingOrder = true;
+        try {
+            await adminFetch("/admin/api/services/reorder", {
+                method: "POST",
+                button: saveOrderBannerBtn,
+                loadingText: "Saving...",
+                body: JSON.stringify({ ordered_ids: orderedIds })
+            });
+            if (board.__sortableController) board.__sortableController.markSaved();
+            else if (saveOrderBanner) saveOrderBanner.classList.remove("visible");
+            showToast(autoSaved ? "Services order updated!" : "Services order saved!");
+        } catch (err) {
+            if (saveOrderBanner) saveOrderBanner.classList.add("visible");
+            showToast(err.message, "error");
+        } finally {
+            isSavingOrder = false;
+        }
+    }
+
+    function wireBoard() {
+        const board = document.getElementById("srvBoard");
+        if (board && window.initSortableBoard) {
+            board.querySelectorAll(".cms-item-card").forEach(c => { c.dataset.id = c.dataset.id || c.dataset.srvId; });
+            window.initSortableBoard({
+                board,
+                banner: saveOrderBanner,
+                itemSelector: ".cms-item-card",
+                handleSelector: ".drag-handle",
+                placeholderText: "Drop service here",
+                onOrderVisualUpdate: refreshNumbers
+            });
+        }
+    }
+
+    function renderItems(items) {
+        itemsCache = items || [];
+        if (countEl) countEl.textContent = itemsCache.length;
+        if (saveOrderBanner) saveOrderBanner.classList.remove("visible");
+        if (!itemsCache.length) {
+            container.innerHTML = '<div class="empty-state"><i class="fas fa-wand-magic-sparkles"></i><p>No services configured.</p></div>';
+            return;
+        }
+        const cards = itemsCache.map((item, idx) => {
+            const safeJson = escapeHtml(JSON.stringify(item));
+            const feats = (item.features || []).map(f => `<span class="tech-mini-pill"><i class="fas fa-check"></i> ${escapeHtml(f)}</span>`).join("");
+            const archiveBtn = item.status === "archived"
+                ? `<button type="button" class="btn btn-success btn-sm restore-srv-btn" data-id="${escapeHtml(item.id)}" title="Restore"><i class="fas fa-rotate-left"></i></button>`
+                : `<button type="button" class="btn btn-warning btn-sm archive-srv-btn" data-id="${escapeHtml(item.id)}" title="Archive"><i class="fas fa-box-archive"></i></button>`;
+            return `
+            <div class="cms-item-card" data-id="${escapeHtml(item.id)}" data-srv-id="${escapeHtml(item.id)}">
+                <div class="skill-drag-compact">
+                    <button type="button" class="drag-handle" title="Drag to reorder"><i class="fas fa-grip-vertical"></i></button>
+                    <span class="order-pill">#<span class="srv-order-index">${idx + 1}</span></span>
+                </div>
+                <div class="cms-item-icon"><i class="${escapeHtml(item.icon || "fas fa-wand-magic-sparkles")}"></i></div>
+                <div class="cms-item-body">
+                    <div class="cms-item-head">
+                        <h3>${escapeHtml(item.title)}</h3>
+                        <span class="badge badge-${escapeHtml(item.status)}">${escapeHtml(item.status)}</span>
+                        ${item.starting_price ? `<span class="cms-price-pill">${escapeHtml(item.currency || "$")}${escapeHtml(item.starting_price)}</span>` : ""}
+                    </div>
+                    ${item.description ? `<p class="cms-item-desc">${escapeHtml(item.description)}</p>` : ""}
+                    ${feats ? `<div class="cms-item-tags">${feats}</div>` : ""}
+                </div>
+                <div class="action-group">
+                    <button type="button" class="btn btn-secondary btn-sm edit-srv-btn" data-item="${safeJson}">
+                        <i class="fas fa-pen"></i> <span class="skill-edit-label">Edit</span>
+                    </button>
+                    ${archiveBtn}
+                    <button type="button" class="btn btn-danger btn-sm delete-srv-btn" data-id="${escapeHtml(item.id)}" data-title="${escapeHtml(item.title)}" title="Delete Permanently">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+            </div>`;
+        }).join("");
+        container.innerHTML = `<div class="cms-board" id="srvBoard">${cards}</div>`;
+        wireBoard();
+    }
+
+    async function loadServices(force = false) {
+        if (force || !itemsCache.length) {
+            container.innerHTML = '<div class="skeleton-stack"><div class="skeleton-card"></div><div class="skeleton-card"></div></div>';
+        }
+        try {
+            const res = await adminFetch(`/admin/api/services?refresh=${force ? "1" : "0"}`, {
+                button: force ? refreshBtn : null,
+                loadingText: ""
+            });
+            showDynamicWarning(res.warning || "");
+            renderItems(res.items || []);
+            if (!document.getElementById("srvId").value) {
+                document.getElementById("srvOrder").value = (res.items || []).length + 1;
+            }
+        } catch (err) {
+            container.innerHTML = `<div class="empty-state"><i class="fas fa-triangle-exclamation"></i><p>${escapeHtml(err.message)}</p></div>`;
+            showToast(err.message, "error");
+        }
+    }
+
+    wireBoard();
+    if (NEEDS_HYDRATION) loadServices(false);
+    if (refreshBtn) refreshBtn.addEventListener("click", () => loadServices(true));
+    if (saveOrderBannerBtn) saveOrderBannerBtn.addEventListener("click", () => persistOrder(false));
+    if (discardOrderBtn) discardOrderBtn.addEventListener("click", () => renderItems(itemsCache));
+
+    function resetForm() {
+        document.getElementById("srvId").value = "";
+        document.getElementById("srvFormTitle").textContent = "Add Service";
+        form.reset();
+        document.getElementById("srvCurrency").value = "$";
+        document.getElementById("srvOrder").value = itemsCache.length + 1;
+        iconLive.className = "fas fa-wand-magic-sparkles";
+        resetBtn.style.display = "none";
+    }
+    resetBtn.addEventListener("click", resetForm);
+
+    container.addEventListener("click", async function (e) {
+        const editBtn = e.target.closest(".edit-srv-btn");
+        if (editBtn) {
+            const s = JSON.parse(editBtn.dataset.item);
+            document.getElementById("srvId").value = s.id;
+            document.getElementById("srvTitle").value = s.title;
+            document.getElementById("srvDesc").value = s.description || "";
+            iconInput.value = s.icon || "";
+            iconLive.className = s.icon || "fas fa-wand-magic-sparkles";
+            document.getElementById("srvFeatures").value = (s.features || []).join("\n");
+            document.getElementById("srvPrice").value = s.starting_price || "";
+            document.getElementById("srvCurrency").value = s.currency || "$";
+            document.getElementById("srvOrder").value = s.display_order || 1;
+            document.getElementById("srvStatus").value = s.status;
+            document.getElementById("srvFormTitle").textContent = "Edit Service";
+            resetBtn.style.display = "inline-flex";
+            scrollToFormAndHighlight(form, document.getElementById("srvTitle"));
+            return;
+        }
+
+        const archiveBtn = e.target.closest(".archive-srv-btn");
+        if (archiveBtn) {
+            const ok = await showConfirmModal({
+                title: "Archive Service?",
+                message: "This service will be removed from the Services section and Contact dropdown. You can restore it anytime.",
+                confirmText: "Yes, Archive",
+                variant: "danger"
+            });
+            if (!ok) return;
+            try {
+                await adminFetch(`/admin/api/services/${encodeURIComponent(archiveBtn.dataset.id)}/archive`, {
+                    method: "POST",
+                    button: archiveBtn,
+                    loadingText: ""
+                });
+                showToast("Service archived.");
+                await loadServices(false);
+            } catch (err) { showToast(err.message, "error"); }
+            return;
+        }
+
+        const restoreBtn = e.target.closest(".restore-srv-btn");
+        if (restoreBtn) {
+            try {
+                await adminFetch(`/admin/api/services/${encodeURIComponent(restoreBtn.dataset.id)}/restore`, {
+                    method: "POST",
+                    button: restoreBtn,
+                    loadingText: ""
+                });
+                showToast("Service restored.");
+                await loadServices(false);
+            } catch (err) { showToast(err.message, "error"); }
+            return;
+        }
+
+        const delBtn = e.target.closest(".delete-srv-btn");
+        if (delBtn) {
+            const ok = await showConfirmModal({
+                title: "Delete Service Permanently?",
+                message: `Permanently delete "${delBtn.dataset.title || "this service"}" from Google Sheets? This cannot be undone.`,
+                confirmText: "Delete Forever",
+                variant: "danger"
+            });
+            if (!ok) return;
+            try {
+                await adminFetch(`/admin/api/services/${encodeURIComponent(delBtn.dataset.id)}`, {
+                    method: "DELETE",
+                    button: delBtn,
+                    loadingText: ""
+                });
+                showToast("Service permanently deleted.");
+                await loadServices(false);
+            } catch (err) { showToast(err.message, "error"); }
+        }
+    });
+
+    form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const id = document.getElementById("srvId").value.trim();
+        const payload = {
+            title: document.getElementById("srvTitle").value.trim(),
+            description: document.getElementById("srvDesc").value.trim(),
+            icon: iconInput.value.trim(),
+            features: document.getElementById("srvFeatures").value.split(/[\n,]+/).map(s => s.trim()).filter(Boolean),
+            starting_price: document.getElementById("srvPrice").value.trim(),
+            currency: document.getElementById("srvCurrency").value.trim() || "$",
+            display_order: parseInt(document.getElementById("srvOrder").value || "1", 10),
+            status: document.getElementById("srvStatus").value,
+        };
+        try {
+            const res = await adminFetch(id ? `/admin/api/services/${encodeURIComponent(id)}` : "/admin/api/services", {
+                method: id ? "PUT" : "POST",
+                button: submitBtn,
+                loadingText: "Saving...",
+                body: JSON.stringify(payload)
+            });
+            showToast(res.message);
+            resetForm();
+            await loadServices(false);
+        } catch (err) { showToast(err.message, "error"); }
+    });
+});
+</script>
+{% endblock %}

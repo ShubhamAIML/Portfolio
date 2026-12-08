@@ -1,0 +1,460 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Overview{% endblock %}
+{% block page_title %}Dashboard Overview{% endblock %}
+
+{% block topbar_actions %}
+<a href="{{ url_for('admin.project_new_page') }}" class="btn btn-primary btn-sm">
+    <i class="fas fa-plus"></i> New <span class="topbar-btn-label">Project</span>
+</a>
+{% endblock %}
+
+{% block content %}
+<div class="dash-hero">
+    <div>
+        <h2>Welcome back, Shubham</h2>
+        <p>Manage your portfolio projects, profile, skills, experience, ongoing work, and client requests.</p>
+    </div>
+    <div class="dash-hero-actions">
+        <span class="badge {{ 'badge-connected' if sheets_configured else 'badge-draft' }}" id="heroSheetsPill">
+            <i class="fas {{ 'fa-circle-check' if sheets_configured else 'fa-plug' }}"></i>
+            {{ 'Syncing...' if sheets_configured else 'Sheets Pending Setup' }}
+        </span>
+        <a href="{{ url_for('admin.project_new_page') }}" class="btn btn-primary btn-sm">
+            <i class="fas fa-plus"></i> Add Project
+        </a>
+        <a href="{{ url_for('admin.projects_page') }}" class="btn btn-secondary btn-sm">
+            <i class="fas fa-folder-open"></i> All Projects
+        </a>
+    </div>
+</div>
+
+<div class="quick-actions-grid">
+    <a href="{{ url_for('admin.project_new_page') }}" class="quick-action-card">
+        <div class="quick-action-icon"><i class="fas fa-plus"></i></div>
+        <div>
+            <div class="quick-action-title">Add Project</div>
+            <div class="quick-action-sub">Create &amp; publish work</div>
+        </div>
+    </a>
+    <a href="{{ url_for('admin.ongoing_page') }}" class="quick-action-card">
+        <div class="quick-action-icon"><i class="fas fa-bars-progress"></i></div>
+        <div>
+            <div class="quick-action-title">Ongoing Projects</div>
+            <div class="quick-action-sub">Track &amp; move to deployed</div>
+        </div>
+    </a>
+    <a href="{{ url_for('admin.profile_page') }}" class="quick-action-card">
+        <div class="quick-action-icon"><i class="fas fa-user-pen"></i></div>
+        <div>
+            <div class="quick-action-title">Edit Profile</div>
+            <div class="quick-action-sub">Bio, photo &amp; social links</div>
+        </div>
+    </a>
+    <a href="{{ url_for('admin.media_page') }}" class="quick-action-card">
+        <div class="quick-action-icon"><i class="fas fa-photo-film"></i></div>
+        <div>
+            <div class="quick-action-title">Cloudinary Media</div>
+            <div class="quick-action-sub">Delete, copy &amp; update files</div>
+        </div>
+    </a>
+    <a href="{{ url_for('admin.requests_page') }}" class="quick-action-card">
+        <div class="quick-action-icon"><i class="fas fa-headset"></i></div>
+        <div>
+            <div class="quick-action-title">Service Requests</div>
+            <div class="quick-action-sub" id="qaRequestsSub">Loading inquiries...</div>
+        </div>
+    </a>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-label"><span>Total Projects</span><span class="stat-icon-well"><i class="fas fa-folder-open"></i></span></div>
+        <div class="stat-value" id="statTotal">--</div>
+        <div class="stat-sub">All CMS records</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label"><span>Published</span><span class="stat-icon-well" style="color:var(--success);"><i class="fas fa-globe"></i></span></div>
+        <div class="stat-value" style="color: var(--success);" id="statPublished">--</div>
+        <div class="stat-sub">Live on public site</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label"><span>Drafts</span><span class="stat-icon-well" style="color:var(--warning);"><i class="fas fa-pen-ruler"></i></span></div>
+        <div class="stat-value" style="color: var(--warning);" id="statDraft">--</div>
+        <div class="stat-sub">Private work-in-progress</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label"><span>Featured</span><span class="stat-icon-well" style="color:var(--accent-end);"><i class="fas fa-star"></i></span></div>
+        <div class="stat-value" style="color: var(--accent-end);" id="statFeatured">--</div>
+        <div class="stat-sub">Shown on homepage</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label"><span>Today Visitors</span><span class="stat-icon-well" style="color:var(--info);"><i class="fas fa-eye"></i></span></div>
+        <div class="stat-value" style="color: var(--info);" id="statTodayVisitors">--</div>
+        <div class="stat-sub" id="statTotalVisitorsSub">Loading views...</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label"><span>Service Requests</span><span class="stat-icon-well" style="color:var(--accent-start);"><i class="fas fa-inbox"></i></span></div>
+        <div class="stat-value" style="color: var(--accent-start);" id="statTotalRequests">--</div>
+        <div class="stat-sub" id="statTodayRequestsSub">Loading requests...</div>
+    </div>
+</div>
+
+<div class="two-col-grid">
+    <div class="panel-card">
+        <div class="panel-header">
+            <div>
+                <div class="panel-title">Recent Projects</div>
+                <div class="form-help" id="projLastUpdated">Loading latest projects...</div>
+            </div>
+            <a href="{{ url_for('admin.projects_page') }}" class="btn btn-secondary btn-sm">Manage All</a>
+        </div>
+
+        <div id="recentProjectsContainer">
+            <div class="skeleton-stack">
+                <div class="skeleton-row"></div>
+                <div class="skeleton-row"></div>
+                <div class="skeleton-row"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel-card">
+        <div class="panel-header">
+            <div class="panel-title">Google Sheets Connection</div>
+            <span class="badge {{ 'badge-connected' if sheets_configured else 'badge-draft' }}" id="sheetsBadge">
+                {{ 'Checking...' if sheets_configured else 'Not Configured' }}
+            </span>
+        </div>
+
+        <p style="font-size: 13.5px; color: var(--text-secondary); margin-bottom: 12px;" id="sheetsStatusMsg">
+            Checking Google Sheets connection after page load...
+        </p>
+
+        <div id="sheetsSetupGuide" style="{{ 'display:none;' if sheets_configured else '' }}">
+            <ul class="setup-steps">
+                <li class="setup-step">
+                    <span class="setup-num">1</span>
+                    <div>
+                        Share your Google Sheet as <strong>Editor</strong> with:
+                        {% if service_account_email %}
+                        <div style="margin-top:5px; display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                            <code>{{ service_account_email }}</code>
+                            <button type="button" class="btn btn-ghost btn-sm" data-copy-text="{{ service_account_email }}">
+                                <i class="fas fa-copy"></i> Copy
+                            </button>
+                        </div>
+                        {% endif %}
+                    </div>
+                </li>
+                <li class="setup-step">
+                    <span class="setup-num">2</span>
+                    <div>Put your Sheet ID into <code>PROJECTS_SHEET_ID</code> inside <code>.env</code> and restart <code>python app.py</code>.</div>
+                </li>
+                <li class="setup-step">
+                    <span class="setup-num">3</span>
+                    <div>Click <strong>Seed Empty Sheets</strong> below to auto-create all CMS tabs.</div>
+                </li>
+            </ul>
+        </div>
+
+        <div id="sheetsWorksheetsWrap" class="form-group" style="display:none;">
+            <div class="form-label">Connected Worksheets</div>
+            <div id="sheetsWorksheetsList" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
+        </div>
+
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px;">
+            <button type="button" class="btn btn-secondary btn-sm" id="testSheetsBtn">
+                <i class="fas fa-plug"></i> Test Connection
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" id="refreshCacheBtn">
+                <i class="fas fa-rotate"></i> Refresh Cache
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" id="seedSheetsBtn">
+                <i class="fas fa-database"></i> Seed Empty Sheets
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" id="syncProjectsSheetBtn" title="Ensure all project columns (video, shorts, case study) sync cleanly to Google Sheets">
+                <i class="fas fa-table"></i> Sync Project Columns
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Simple Daily Visitors Visual -->
+<div class="panel-card">
+    <div class="panel-header">
+        <div>
+            <div class="panel-title">Daily Visitors</div>
+            <div class="form-help" id="visitorsSummaryText">Loading daily visitor trend...</div>
+        </div>
+        <span class="badge badge-neutral" id="visitorsDaysBadge">--</span>
+    </div>
+    <div id="dailyVisitorsContainer">
+        <div class="skeleton-stack">
+            <div class="skeleton-line" style="width:70%;"></div>
+            <div class="skeleton-row" style="height:80px;"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Service Requests (Bottom of Dashboard) -->
+<div class="panel-card" style="margin-bottom:0;">
+    <div class="panel-header">
+        <div>
+            <div class="panel-title">Recent Service Requests</div>
+            <div class="form-help" id="requestsSummaryText">Loading recent client inquiries...</div>
+        </div>
+        <a href="{{ url_for('admin.requests_page') }}" class="btn btn-secondary btn-sm">View All Requests</a>
+    </div>
+    <div id="recentRequestsContainer">
+        <div class="skeleton-stack">
+            <div class="skeleton-row"></div>
+            <div class="skeleton-row"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    function esc(str) {
+        return String(str || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
+    function applySheetsStatus(st) {
+        if (!st) return;
+        const msgEl = document.getElementById("sheetsStatusMsg");
+        const badge = document.getElementById("sheetsBadge");
+        const heroPill = document.getElementById("heroSheetsPill");
+        const guide = document.getElementById("sheetsSetupGuide");
+        const wsWrap = document.getElementById("sheetsWorksheetsWrap");
+        const wsList = document.getElementById("sheetsWorksheetsList");
+
+        if (msgEl) msgEl.textContent = st.message || "";
+        if (badge) {
+            badge.className = "badge " + (st.connected ? "badge-connected" : "badge-error");
+            badge.textContent = st.connected ? "Connected" : (st.status || "error").replace(/_/g, " ");
+        }
+        if (heroPill) {
+            heroPill.className = "badge " + (st.connected ? "badge-connected" : "badge-draft");
+            heroPill.innerHTML = `<i class="fas ${st.connected ? "fa-circle-check" : "fa-plug"}"></i> ${st.connected ? "Sheets Connected" : "Sheets Pending Setup"}`;
+        }
+        if (guide) guide.style.display = st.connected ? "none" : "block";
+        if (wsWrap && wsList && Array.isArray(st.worksheets) && st.worksheets.length) {
+            wsWrap.style.display = "block";
+            wsList.innerHTML = st.worksheets.map(w => `<span class="badge badge-neutral">${esc(w)}</span>`).join("");
+        }
+    }
+
+    async function loadProjectsSection() {
+        const container = document.getElementById("recentProjectsContainer");
+        try {
+            const res = await adminFetch("/admin/api/dashboard/projects");
+            const st = res.stats || {};
+            document.getElementById("statTotal").textContent = st.total ?? 0;
+            document.getElementById("statPublished").textContent = st.published ?? 0;
+            document.getElementById("statDraft").textContent = st.draft ?? 0;
+            document.getElementById("statFeatured").textContent = st.featured ?? 0;
+            document.getElementById("projLastUpdated").textContent = `Last updated: ${st.last_updated || "Not recorded"}`;
+
+            applySheetsStatus(res.sheets_status);
+
+            const list = res.recent_projects || [];
+            if (!list.length) {
+                container.innerHTML = '<div class="empty-state" style="padding:24px 12px;"><i class="fas fa-folder-plus"></i><p>No projects loaded yet.</p></div>';
+                return;
+            }
+            container.innerHTML = `<div class="recent-proj-list">${list.map(p => `
+                <div class="recent-proj-item">
+                    <div class="recent-proj-left">
+                        <img src="${esc(p.thumbnail_url || window.EMPTY_IMAGE_PLACEHOLDER)}" alt="${esc(p.title)}" class="project-thumb-mini">
+                        <div style="min-width:0;">
+                            <div class="recent-proj-title">${esc(p.title)}</div>
+                            <div class="form-help" style="margin:0;">${esc(p.category)}</div>
+                        </div>
+                    </div>
+                    <div class="recent-proj-right">
+                        <span class="badge badge-${esc(p.status)}">${esc(p.status)}</span>
+                        ${p.featured ? '<span class="badge badge-featured"><i class="fas fa-star"></i></span>' : ''}
+                        <a href="/admin/projects/${encodeURIComponent(p.id)}/edit" class="btn btn-ghost btn-sm" title="Edit">
+                            <i class="fas fa-pen"></i>
+                        </a>
+                    </div>
+                </div>
+            `).join("")}</div>`;
+        } catch (err) {
+            container.innerHTML = `<div class="alert alert-warning"><i class="fas fa-triangle-exclamation"></i><span>${esc(err.message)}</span></div>`;
+        }
+    }
+
+    async function loadVisitorsSection() {
+        const container = document.getElementById("dailyVisitorsContainer");
+        try {
+            const res = await adminFetch("/admin/api/dashboard/visitors");
+            const vs = res.visitor_stats || {};
+            document.getElementById("statTodayVisitors").textContent = vs.today_views ?? 0;
+            document.getElementById("statTotalVisitorsSub").textContent = `Total: ${vs.total_views ?? 0} views`;
+            document.getElementById("visitorsDaysBadge").textContent = `${vs.days_tracked ?? 0} days`;
+            document.getElementById("visitorsSummaryText").textContent = `Today: ${vs.today_views ?? 0} · Total: ${vs.total_views ?? 0} · Avg: ${vs.avg_views ?? 0}/day`;
+
+            if (vs.error) {
+                container.innerHTML = `<div class="alert alert-warning" style="margin-bottom:0;"><i class="fas fa-triangle-exclamation"></i><span>${esc(vs.error)}</span></div>`;
+                return;
+            }
+            const days = (vs.recent_days || []).slice(0, 7).reverse();
+            if (!days.length) {
+                container.innerHTML = '<div class="empty-state" style="padding:20px 12px;"><i class="fas fa-chart-simple"></i><p>No daily visitor logs yet.</p></div>';
+                return;
+            }
+            container.innerHTML = `<div class="visitor-simple-grid">${days.map(d => `
+                <div class="visitor-simple-day ${d.date === vs.today ? "is-today" : ""}" title="${esc(d.date)}: ${d.views} views">
+                    <span class="visitor-simple-num">${d.views}</span>
+                    <div class="visitor-simple-bar-wrap">
+                        <div class="visitor-simple-bar" style="height: ${d.pct}%;"></div>
+                    </div>
+                    <span class="visitor-simple-date">${esc(d.short_date || d.date)}</span>
+                </div>
+            `).join("")}</div>`;
+        } catch (err) {
+            container.innerHTML = `<div class="alert alert-warning" style="margin-bottom:0;"><i class="fas fa-triangle-exclamation"></i><span>${esc(err.message)}</span></div>`;
+        }
+    }
+
+    async function loadRequestsSection() {
+        const container = document.getElementById("recentRequestsContainer");
+        try {
+            const res = await adminFetch("/admin/api/dashboard/requests?limit=5");
+            const total = res.total_count ?? 0;
+            const todayCount = res.today_count ?? 0;
+            const newCount = res.new_count ?? 0;
+
+            document.getElementById("statTotalRequests").textContent = total;
+            document.getElementById("statTodayRequestsSub").textContent = `${todayCount} new today`;
+            document.getElementById("qaRequestsSub").textContent = `${todayCount} today · ${total} total`;
+            document.getElementById("requestsSummaryText").textContent = `${total} total · ${newCount} new · ${todayCount} today`;
+
+            if (res.error) {
+                container.innerHTML = `<div class="alert alert-warning" style="margin-bottom:0;"><i class="fas fa-triangle-exclamation"></i><span>${esc(res.error)}</span></div>`;
+                return;
+            }
+            const reqs = res.recent_requests || [];
+            if (!reqs.length) {
+                container.innerHTML = '<div class="empty-state" style="padding:20px 12px;"><i class="fas fa-inbox"></i><p>No customer service requests recorded yet.</p></div>';
+                return;
+            }
+            container.innerHTML = `<div class="recent-proj-list">${reqs.map(r => {
+                const stSlug = String(r.status || "New").toLowerCase().replace(/\s+/g, "-");
+                const loc = (r.city && r.city !== "-") ? ` · ${esc(r.city)}, ${esc(r.country)}` : "";
+                return `
+                <div class="recent-proj-item">
+                    <div class="recent-proj-left">
+                        <div class="stat-icon-well" style="width:36px; height:36px; flex-shrink:0;"><i class="fas fa-user"></i></div>
+                        <div style="min-width:0;">
+                            <div class="recent-proj-title">${esc(r.name)} · <span style="color:var(--accent-start);">${esc(r.service)}</span></div>
+                            <div class="form-help" style="margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                                ${esc(r.email)}${loc}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="recent-proj-right">
+                        <span class="badge badge-${esc(stSlug)}">${esc(r.status || "New")}</span>
+                        <a href="/admin/requests" class="btn btn-ghost btn-sm" title="Open Service Requests"><i class="fas fa-arrow-right"></i></a>
+                    </div>
+                </div>`;
+            }).join("")}</div>`;
+        } catch (err) {
+            container.innerHTML = `<div class="alert alert-warning" style="margin-bottom:0;"><i class="fas fa-triangle-exclamation"></i><span>${esc(err.message)}</span></div>`;
+        }
+    }
+
+    // Sequential progressive loading after initial page render (avoids hammering Google Sheets all at once)
+    (async function hydrateDashboardSequentially() {
+        await loadProjectsSection();
+        await loadVisitorsSection();
+        await loadRequestsSection();
+    })();
+
+    const testBtn = document.getElementById("testSheetsBtn");
+    const refreshBtn = document.getElementById("refreshCacheBtn");
+    const seedBtn = document.getElementById("seedSheetsBtn");
+
+    if (testBtn) {
+        testBtn.addEventListener("click", async function () {
+            testBtn.disabled = true;
+            try {
+                const res = await adminFetch("/admin/api/sheets/test", { method: "POST" });
+                applySheetsStatus(res.sheets_status);
+                showToast(res.sheets_status.message, res.sheets_status.connected ? "success" : "error");
+            } catch (err) {
+                showToast(err.message, "error");
+            } finally {
+                testBtn.disabled = false;
+            }
+        });
+    }
+
+    if (refreshBtn) {
+        refreshBtn.addEventListener("click", async function () {
+            refreshBtn.disabled = true;
+            try {
+                const res = await adminFetch("/admin/api/cache/refresh", { method: "POST" });
+                showToast(res.message, "success");
+                await loadProjectsSection();
+                await loadVisitorsSection();
+                await loadRequestsSection();
+            } catch (err) {
+                showToast(err.message, "error");
+            } finally {
+                refreshBtn.disabled = false;
+            }
+        });
+    }
+
+    if (seedBtn) {
+        seedBtn.addEventListener("click", async function () {
+            const ok = await showConfirmModal({
+                title: "Seed Empty Google Sheets?",
+                message: "This will create any missing CMS tabs and populate empty worksheets with your default ShubCodeX portfolio data.",
+                confirmText: "Seed Sheets",
+                variant: "primary"
+            });
+            if (!ok) return;
+            seedBtn.disabled = true;
+            try {
+                const res = await adminFetch("/admin/api/sheets/seed", {
+                    method: "POST",
+                    body: JSON.stringify({ overwrite: false })
+                });
+                showToast(res.message, "success");
+                await loadProjectsSection();
+            } catch (err) {
+                showToast(err.message, "error");
+            } finally {
+                seedBtn.disabled = false;
+            }
+        });
+    }
+
+    const syncProjectsBtn = document.getElementById("syncProjectsSheetBtn");
+    if (syncProjectsBtn) {
+        syncProjectsBtn.addEventListener("click", async function () {
+            try {
+                const res = await adminFetch("/admin/api/projects/sync-sheet", {
+                    method: "POST",
+                    button: syncProjectsBtn,
+                    loadingText: "Syncing..."
+                });
+                showToast(res.message, "success");
+                await loadProjectsSection();
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

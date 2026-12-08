@@ -1,0 +1,390 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Skills{% endblock %}
+{% block page_title %}Skills Management{% endblock %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-ghost btn-sm" id="refreshSkillsBtn" title="Sync from Google Sheets">
+    <i class="fas fa-rotate"></i> <span class="topbar-btn-label">Refresh</span>
+</button>
+{% endblock %}
+
+{% block content %}
+<div class="two-col-grid">
+    <div class="panel-card">
+        <div class="panel-header">
+            <div>
+                <div class="panel-title">All Skills (<span id="skillsCount">{{ skills|length }}</span>)</div>
+                <div class="form-help">Drag skills using <i class="fas fa-grip-vertical"></i> to reorder how they appear on your portfolio.</div>
+            </div>
+        </div>
+
+        <div class="save-order-banner" id="saveSkillsOrderBanner">
+            <div style="display:flex; align-items:center; gap:10px; font-size:13.5px;">
+                <i class="fas fa-arrows-up-down-left-right" style="color:var(--accent-start);"></i>
+                <span>Skill order changed. Save to sync with Google Sheets &amp; your public site.</span>
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button type="button" class="btn btn-ghost btn-sm" id="discardSkillsOrderBtn">Reset</button>
+                <button type="button" class="btn btn-primary btn-sm" id="saveSkillsOrderBannerBtn">
+                    <i class="fas fa-check"></i> Save Order
+                </button>
+            </div>
+        </div>
+
+        <div id="skillsListContainer">
+            {% if needs_hydration %}
+            <div class="skeleton-stack">
+                <div class="skeleton-card"></div>
+                <div class="skeleton-card"></div>
+                <div class="skeleton-card"></div>
+            </div>
+            {% elif skills %}
+            <div class="skills-board" id="skillsBoard">
+                {% for s in skills %}
+                <div class="skill-row-card" data-id="{{ s.id }}" data-skill-id="{{ s.id }}">
+                    <div class="skill-drag-compact">
+                        <button type="button" class="drag-handle" title="Drag to reorder" aria-label="Drag skill">
+                            <i class="fas fa-grip-vertical"></i>
+                        </button>
+                        <span class="order-pill">#<span class="skill-order-index">{{ loop.index }}</span></span>
+                    </div>
+
+                    <div class="skill-icon-box">
+                        <i class="{{ s.icon }}"></i>
+                    </div>
+
+                    <div class="skill-main-compact">
+                        <div class="skill-title-row">
+                            <strong>{{ s.name }}</strong>
+                            <span class="badge badge-neutral">{{ s.category }}</span>
+                            <span class="badge badge-{{ s.status }}">{{ s.status }}</span>
+                        </div>
+                        <div class="skill-prof-wrap">
+                            <div class="skill-prof-bar">
+                                <div class="skill-prof-fill" style="width: {{ s.proficiency }}%;"></div>
+                            </div>
+                            <span class="skill-prof-pct">{{ s.proficiency }}%</span>
+                        </div>
+                    </div>
+
+                    <div class="action-group">
+                        <button type="button" class="btn btn-secondary btn-sm edit-skill-btn" data-item='{{ s|tojson }}' title="Edit">
+                            <i class="fas fa-pen"></i> <span class="skill-edit-label">Edit</span>
+                        </button>
+                        {% if s.status == 'archived' %}
+                        <button type="button" class="btn btn-success btn-sm restore-skill-btn" data-id="{{ s.id }}" title="Restore">
+                            <i class="fas fa-rotate-left"></i>
+                        </button>
+                        {% else %}
+                        <button type="button" class="btn btn-warning btn-sm archive-skill-btn" data-id="{{ s.id }}" title="Archive">
+                            <i class="fas fa-box-archive"></i>
+                        </button>
+                        {% endif %}
+                        <button type="button" class="btn btn-danger btn-sm delete-skill-btn" data-id="{{ s.id }}" data-title="{{ s.name }}" title="Delete Permanently">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state"><i class="fas fa-code"></i><p>No skills added yet.</p></div>
+            {% endif %}
+        </div>
+    </div>
+
+    <form class="panel-card sticky-preview" id="skillForm">
+        <div class="panel-header">
+            <div class="panel-title" id="skillFormTitle">Add Skill</div>
+            <button type="button" class="btn btn-ghost btn-sm" id="resetSkillBtn" style="display:none;">Cancel Edit</button>
+        </div>
+        <input type="hidden" id="skillId">
+        <div class="form-group">
+            <label class="form-label" for="skillName">Skill Name *</label>
+            <input type="text" id="skillName" class="form-input" placeholder="e.g. PyTorch" required>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="skillCategory">Category</label>
+            <select id="skillCategory" class="form-select">
+                {% for cat in skill_categories %}
+                <option value="{{ cat }}">{{ cat }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="skillProficiency">Proficiency (1-100)</label>
+                <input type="number" id="skillProficiency" class="form-input" min="1" max="100" value="85">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="skillOrder">Display Order</label>
+                <input type="number" id="skillOrder" class="form-input" min="1" value="{{ skills|length + 1 }}">
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="skillIcon">Font Awesome Icon Class</label>
+            <input type="text" id="skillIcon" class="form-input" placeholder="fab fa-python or fas fa-brain">
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="skillStatus">Status</label>
+            <select id="skillStatus" class="form-select">
+                <option value="published">Published</option>
+                <option value="draft">Draft</option>
+                <option value="archived">Archived</option>
+            </select>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="saveSkillBtn">
+            <i class="fas fa-plus"></i> Save Skill
+        </button>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const NEEDS_HYDRATION = {{ 'true' if needs_hydration else 'false' }};
+    const container = document.getElementById("skillsListContainer");
+    const countEl = document.getElementById("skillsCount");
+    const form = document.getElementById("skillForm");
+    const submitBtn = document.getElementById("saveSkillBtn");
+    const resetBtn = document.getElementById("resetSkillBtn");
+    const refreshBtn = document.getElementById("refreshSkillsBtn");
+    const saveOrderBanner = document.getElementById("saveSkillsOrderBanner");
+    const saveOrderBannerBtn = document.getElementById("saveSkillsOrderBannerBtn");
+    const discardOrderBtn = document.getElementById("discardSkillsOrderBtn");
+    let skillsCache = {{ skills|tojson }};
+    let isSavingOrder = false;
+
+    function refreshSkillNumbers() {
+        const board = document.getElementById("skillsBoard");
+        if (!board) return;
+        board.querySelectorAll(".skill-row-card").forEach((card, idx) => {
+            const label = card.querySelector(".skill-order-index");
+            if (label) label.textContent = idx + 1;
+        });
+    }
+
+    async function persistSkillsOrder(autoSaved = false) {
+        const board = document.getElementById("skillsBoard");
+        if (!board || isSavingOrder) return;
+        const orderedIds = Array.from(board.querySelectorAll(".skill-row-card")).map(c => c.dataset.id);
+        if (!orderedIds.length) return;
+        isSavingOrder = true;
+        try {
+            await adminFetch("/admin/api/skills/reorder", {
+                method: "POST",
+                button: saveOrderBannerBtn,
+                loadingText: "Saving...",
+                body: JSON.stringify({ ordered_ids: orderedIds })
+            });
+            if (board.__sortableController) board.__sortableController.markSaved();
+            else if (saveOrderBanner) saveOrderBanner.classList.remove("visible");
+            showToast(autoSaved ? "Skill position updated!" : "Skill order saved!");
+        } catch (err) {
+            if (saveOrderBanner) saveOrderBanner.classList.add("visible");
+            showToast(err.message, "error");
+        } finally {
+            isSavingOrder = false;
+        }
+    }
+
+    function wireBoard() {
+        const board = document.getElementById("skillsBoard");
+        if (board && window.initSortableBoard) {
+            board.querySelectorAll(".skill-row-card").forEach(el => {
+                el.dataset.id = el.dataset.id || el.dataset.skillId;
+            });
+            window.initSortableBoard({
+                board,
+                banner: saveOrderBanner,
+                itemSelector: ".skill-row-card",
+                handleSelector: ".drag-handle",
+                placeholderText: "Drop skill here",
+                onOrderVisualUpdate: refreshSkillNumbers
+            });
+        }
+    }
+
+    function renderSkills(skills) {
+        skillsCache = skills || [];
+        if (countEl) countEl.textContent = skillsCache.length;
+        if (saveOrderBanner) saveOrderBanner.classList.remove("visible");
+        if (!skillsCache.length) {
+            container.innerHTML = '<div class="empty-state"><i class="fas fa-code"></i><p>No skills added yet.</p></div>';
+            return;
+        }
+        const cards = skillsCache.map((s, idx) => {
+            const safeJson = escapeHtml(JSON.stringify(s));
+            const archiveBtn = s.status === "archived"
+                ? `<button type="button" class="btn btn-success btn-sm restore-skill-btn" data-id="${escapeHtml(s.id)}" title="Restore"><i class="fas fa-rotate-left"></i></button>`
+                : `<button type="button" class="btn btn-warning btn-sm archive-skill-btn" data-id="${escapeHtml(s.id)}" title="Archive"><i class="fas fa-box-archive"></i></button>`;
+            return `
+            <div class="skill-row-card" data-id="${escapeHtml(s.id)}" data-skill-id="${escapeHtml(s.id)}">
+                <div class="skill-drag-compact">
+                    <button type="button" class="drag-handle" title="Drag to reorder"><i class="fas fa-grip-vertical"></i></button>
+                    <span class="order-pill">#<span class="skill-order-index">${idx + 1}</span></span>
+                </div>
+                <div class="skill-icon-box"><i class="${escapeHtml(s.icon || "fas fa-code")}"></i></div>
+                <div class="skill-main-compact">
+                    <div class="skill-title-row">
+                        <strong>${escapeHtml(s.name)}</strong>
+                        <span class="badge badge-neutral">${escapeHtml(s.category)}</span>
+                        <span class="badge badge-${escapeHtml(s.status)}">${escapeHtml(s.status)}</span>
+                    </div>
+                    <div class="skill-prof-wrap">
+                        <div class="skill-prof-bar"><div class="skill-prof-fill" style="width: ${Number(s.proficiency || 0)}%;"></div></div>
+                        <span class="skill-prof-pct">${Number(s.proficiency || 0)}%</span>
+                    </div>
+                </div>
+                <div class="action-group">
+                    <button type="button" class="btn btn-secondary btn-sm edit-skill-btn" data-item="${safeJson}" title="Edit">
+                        <i class="fas fa-pen"></i> <span class="skill-edit-label">Edit</span>
+                    </button>
+                    ${archiveBtn}
+                    <button type="button" class="btn btn-danger btn-sm delete-skill-btn" data-id="${escapeHtml(s.id)}" data-title="${escapeHtml(s.name)}" title="Delete Permanently">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+            </div>`;
+        }).join("");
+        container.innerHTML = `<div class="skills-board" id="skillsBoard">${cards}</div>`;
+        wireBoard();
+    }
+
+    async function loadSkills(force = false) {
+        if (force || !skillsCache.length) {
+            container.innerHTML = '<div class="skeleton-stack"><div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div></div>';
+        }
+        try {
+            const res = await adminFetch(`/admin/api/skills?refresh=${force ? "1" : "0"}`, {
+                button: force ? refreshBtn : null,
+                loadingText: ""
+            });
+            showDynamicWarning(res.warning || "");
+            renderSkills(res.items || []);
+            if (!document.getElementById("skillId").value) {
+                document.getElementById("skillOrder").value = (res.items || []).length + 1;
+            }
+        } catch (err) {
+            container.innerHTML = `<div class="empty-state"><i class="fas fa-triangle-exclamation"></i><p>${escapeHtml(err.message)}</p></div>`;
+            showToast(err.message, "error");
+        }
+    }
+
+    wireBoard();
+    if (NEEDS_HYDRATION) loadSkills(false);
+    if (refreshBtn) refreshBtn.addEventListener("click", () => loadSkills(true));
+    if (saveOrderBannerBtn) saveOrderBannerBtn.addEventListener("click", () => persistSkillsOrder(false));
+    if (discardOrderBtn) discardOrderBtn.addEventListener("click", () => renderSkills(skillsCache));
+
+    function resetForm() {
+        document.getElementById("skillId").value = "";
+        document.getElementById("skillFormTitle").textContent = "Add Skill";
+        form.reset();
+        document.getElementById("skillProficiency").value = 85;
+        document.getElementById("skillOrder").value = skillsCache.length + 1;
+        resetBtn.style.display = "none";
+    }
+    resetBtn.addEventListener("click", resetForm);
+
+    container.addEventListener("click", async function (e) {
+        const editBtn = e.target.closest(".edit-skill-btn");
+        if (editBtn) {
+            const s = JSON.parse(editBtn.dataset.item);
+            document.getElementById("skillId").value = s.id;
+            document.getElementById("skillName").value = s.name;
+            document.getElementById("skillCategory").value = s.category;
+            document.getElementById("skillProficiency").value = s.proficiency;
+            document.getElementById("skillOrder").value = s.display_order;
+            document.getElementById("skillIcon").value = s.icon || "";
+            document.getElementById("skillStatus").value = s.status;
+            document.getElementById("skillFormTitle").textContent = "Edit Skill: " + s.name;
+            resetBtn.style.display = "inline-flex";
+            scrollToFormAndHighlight(form, document.getElementById("skillName"));
+            return;
+        }
+
+        const archiveBtn = e.target.closest(".archive-skill-btn");
+        if (archiveBtn) {
+            const ok = await showConfirmModal({
+                title: "Archive Skill?",
+                message: "This skill will be hidden from your public portfolio. You can restore it anytime.",
+                confirmText: "Yes, Archive",
+                variant: "danger"
+            });
+            if (!ok) return;
+            try {
+                await adminFetch(`/admin/api/skills/${encodeURIComponent(archiveBtn.dataset.id)}/archive`, {
+                    method: "POST",
+                    button: archiveBtn,
+                    loadingText: ""
+                });
+                showToast("Skill archived.");
+                await loadSkills(false);
+            } catch (err) { showToast(err.message, "error"); }
+            return;
+        }
+
+        const restoreBtn = e.target.closest(".restore-skill-btn");
+        if (restoreBtn) {
+            try {
+                await adminFetch(`/admin/api/skills/${encodeURIComponent(restoreBtn.dataset.id)}/restore`, {
+                    method: "POST",
+                    button: restoreBtn,
+                    loadingText: ""
+                });
+                showToast("Skill restored.");
+                await loadSkills(false);
+            } catch (err) { showToast(err.message, "error"); }
+            return;
+        }
+
+        const delBtn = e.target.closest(".delete-skill-btn");
+        if (delBtn) {
+            const ok = await showConfirmModal({
+                title: "Delete Skill Permanently?",
+                message: `Permanently delete skill "${delBtn.dataset.title || "this skill"}" from Google Sheets? This cannot be undone.`,
+                confirmText: "Delete Forever",
+                variant: "danger"
+            });
+            if (!ok) return;
+            try {
+                await adminFetch(`/admin/api/skills/${encodeURIComponent(delBtn.dataset.id)}`, {
+                    method: "DELETE",
+                    button: delBtn,
+                    loadingText: ""
+                });
+                showToast("Skill permanently deleted.");
+                await loadSkills(false);
+            } catch (err) { showToast(err.message, "error"); }
+        }
+    });
+
+    form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const id = document.getElementById("skillId").value.trim();
+        const payload = {
+            name: document.getElementById("skillName").value.trim(),
+            category: document.getElementById("skillCategory").value,
+            proficiency: parseInt(document.getElementById("skillProficiency").value || "80", 10),
+            display_order: parseInt(document.getElementById("skillOrder").value || "1", 10),
+            icon: document.getElementById("skillIcon").value.trim(),
+            status: document.getElementById("skillStatus").value,
+        };
+        try {
+            const url = id ? `/admin/api/skills/${encodeURIComponent(id)}` : "/admin/api/skills";
+            const res = await adminFetch(url, {
+                method: id ? "PUT" : "POST",
+                button: submitBtn,
+                loadingText: "Saving...",
+                body: JSON.stringify(payload)
+            });
+            showToast(res.message);
+            resetForm();
+            await loadSkills(false);
+        } catch (err) { showToast(err.message, "error"); }
+    });
+});
+</script>
+{% endblock %}

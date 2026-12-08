@@ -1,0 +1,521 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}{{ 'Edit Project' if mode == 'edit' else 'New Project' }}{% endblock %}
+{% block page_title %}{{ 'Edit Project: ' + project.title if mode == 'edit' else 'Add New Project' }}{% endblock %}
+
+{% block topbar_actions %}
+<a href="{{ url_for('admin.projects_page') }}" class="btn btn-ghost btn-sm" title="Back to Projects">
+    <i class="fas fa-arrow-left"></i> <span class="topbar-btn-label">Back to Projects</span>
+</a>
+{% if mode == 'edit' %}
+<a href="{{ url_for('admin.project_preview_page', project_id=project.id) }}" class="btn btn-secondary btn-sm" title="Admin Preview">
+    <i class="fas fa-eye"></i> <span class="topbar-btn-label">Admin Preview</span>
+</a>
+{% if project.status == 'published' and project.slug %}
+<a href="/projects/{{ project.slug }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm" title="Live Detail Page">
+    <i class="fas fa-arrow-up-right-from-square"></i> <span class="topbar-btn-label">Live Detail Page</span>
+</a>
+{% endif %}
+{% endif %}
+{% endblock %}
+
+{% block content %}
+{% if request.args.get('promoted') == '1' %}
+<div class="alert alert-info">
+    <i class="fas fa-rocket"></i>
+    <span>Moved from <strong>Ongoing Projects</strong> as a Draft! Add your thumbnail URL, GitHub/Live links, and optional case-study info below, then click <strong>Update &amp; Publish</strong>.</span>
+</div>
+{% endif %}
+<div class="editor-grid">
+    <form class="panel-card" id="projectEditorForm" data-mode="{{ mode }}" data-project-id="{{ project.id }}">
+        <div class="panel-header">
+            <div>
+                <div class="panel-title">Project Details</div>
+                <div class="form-help">Fields marked * are required. Advanced case-study sections are optional.</div>
+            </div>
+            <span class="badge badge-{{ project.status }}">{{ project.status }}</span>
+        </div>
+
+        <div class="form-section-title">1. Basic Information</div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="projTitle">Project Title *</label>
+                <input type="text" id="projTitle" class="form-input" value="{{ project.title }}" placeholder="e.g. WriteFusion AI" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="projSlug">URL Slug</label>
+                <input type="text" id="projSlug" class="form-input" value="{{ project.slug }}" placeholder="auto-generated-from-title">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="projId">Project ID</label>
+                <input type="text" id="projId" class="form-input" value="{{ project.id }}" placeholder="Auto-assigned if blank" {{ 'readonly' if mode == 'edit' }}>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="projPrimaryCategory">Primary Category *</label>
+                <select id="projPrimaryCategory" class="form-select">
+                    {% for slug, label in categories %}
+                    <option value="{{ slug }}" {{ 'selected' if project.category == slug }}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group full">
+                <label class="form-label">Additional Filter Categories</label>
+                <div class="category-pills-grid">
+                    {% for slug, label in categories %}
+                    <label class="category-check-pill">
+                        <input type="checkbox" name="categories" value="{{ slug }}" {{ 'checked' if slug in project.categories }}>
+                        <span>{{ label }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="form-group full">
+                <label class="form-label" for="projShortDesc">Short Description * (shown on portfolio cards)</label>
+                <textarea id="projShortDesc" class="form-textarea" rows="3" placeholder="Concise summary of the problem and solution..." required>{{ project.short_description }}</textarea>
+            </div>
+            <div class="form-group full">
+                <label class="form-label" for="projFullDesc">Full Description</label>
+                <textarea id="projFullDesc" class="form-textarea" rows="4" placeholder="Detailed overview for project case study / modal...">{{ project.full_description }}</textarea>
+            </div>
+            <div class="form-group full">
+                <label class="form-label" for="projTechnologies">Technologies &amp; Tools (comma-separated)</label>
+                <input type="text" id="projTechnologies" class="form-input" value="{{ project.technologies | join(', ') }}" placeholder="Python, Flask, TensorFlow, Scikit-learn">
+            </div>
+        </div>
+
+        <div class="form-section-title">2. Image, Screenshots &amp; YouTube Demos</div>
+        <div class="form-grid">
+            <div class="form-group full">
+                <label class="form-label" for="projThumbnail">Project Thumbnail URL (Google Drive shareable link or Cloudinary upload)</label>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <input type="text" id="projThumbnail" class="form-input" style="flex:1; min-width:220px;" value="{{ project.thumbnail_url }}" placeholder="Paste Google Drive share link or upload image">
+                    <button type="button" class="btn btn-secondary" id="thumbnailUploadBtn">
+                        <i class="fas fa-upload"></i> Upload
+                    </button>
+                </div>
+                <div class="form-help" id="driveLinkHint">
+                    {% if has_external_storage %}
+                    <span class="badge badge-connected">Cloudinary Active</span> Click <strong>Upload</strong> for Drag &amp; Drop CDN upload, or paste a Google Drive share link.
+                    {% else %}
+                    Cloudinary keys not set — uploads save locally, or paste any Google Drive share link (<strong>Anyone with the link</strong>).
+                    {% endif %}
+                </div>
+            </div>
+            <div class="form-group full">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+                    <label class="form-label" for="projScreenshots" style="margin:0;">Additional Screenshot URLs (one per line or comma-separated)</label>
+                    <button type="button" class="btn btn-secondary btn-sm" id="uploadScreenshotsBtn">
+                        <i class="fas fa-images"></i> Upload Screenshots
+                    </button>
+                </div>
+                <textarea id="projScreenshots" class="form-textarea" rows="2" placeholder="https://res.cloudinary.com/... or https://drive.google.com/file/d/.../view">{{ project.screenshots | join('\n') }}</textarea>
+            </div>
+            <div class="form-group full">
+                <label class="form-label" for="projImageAlt">Thumbnail Alt Text</label>
+                <input type="text" id="projImageAlt" class="form-input" value="{{ project.image_alt }}" placeholder="Accessible description of thumbnail">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="projVideoUrl"><i class="fab fa-youtube" style="color:#ef4444;"></i> YouTube Video Link (16:9 Demo)</label>
+                <input type="url" id="projVideoUrl" class="form-input" value="{{ project.video_url }}" placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/...">
+                <div class="form-help">Renders in a dedicated widescreen minimal YouTube player.</div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="projShortsUrl"><i class="fab fa-youtube" style="color:#ef4444;"></i> YouTube Shorts Link (9:16 Vertical)</label>
+                <input type="url" id="projShortsUrl" class="form-input" value="{{ project.shorts_url or '' }}" placeholder="https://www.youtube.com/shorts/...">
+                <div class="form-help">Separate YouTube Shorts showcase card on the project detail page.</div>
+            </div>
+        </div>
+
+        <div class="form-section-title">3. Links &amp; Visibility</div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="projGithubUrl">GitHub Repository URL</label>
+                <input type="url" id="projGithubUrl" class="form-input" value="{{ project.github_url }}" placeholder="https://github.com/ShubhamAIML/...">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="projLiveUrl">Live Project URL</label>
+                <input type="url" id="projLiveUrl" class="form-input" value="{{ project.live_url }}" placeholder="https://your-app.onrender.com/">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="projStatus">Publication Status</label>
+                <select id="projStatus" class="form-select">
+                    <option value="draft" {{ 'selected' if project.status == 'draft' }}>Draft (Private)</option>
+                    <option value="published" {{ 'selected' if project.status == 'published' }}>Published (Public)</option>
+                    <option value="archived" {{ 'selected' if project.status == 'archived' }}>Archived (Hidden)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="projSortOrder">Sort Order (lower appears first)</label>
+                <input type="number" id="projSortOrder" class="form-input" value="{{ project.sort_order }}" min="1">
+            </div>
+            <div class="form-group full" style="display:flex; flex-direction:column; gap:10px;">
+                <label class="checkbox-row">
+                    <input type="checkbox" id="projPinned" {{ 'checked' if project.pinned }}>
+                    <span><strong>Pin Project to Top</strong> (pinned projects always stay at the very front on Homepage &amp; All Projects)</span>
+                </label>
+                <label class="checkbox-row">
+                    <input type="checkbox" id="projFeatured" {{ 'checked' if project.featured }}>
+                    <span>Featured on Homepage (only published + featured projects appear on the homepage)</span>
+                </label>
+            </div>
+        </div>
+
+        <details class="collapsible-section" open>
+            <summary>
+                <span><i class="fas fa-layer-group"></i> 4. Case Study &amp; Extra Project Information (Synced to Google Sheet)</span>
+                <i class="fas fa-chevron-down"></i>
+            </summary>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label" for="projDocsUrl">Documentation URL</label>
+                    <input type="url" id="projDocsUrl" class="form-input" value="{{ project.docs_url }}" placeholder="https://docs.example.com">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="projDemoUrl">Demo URL</label>
+                    <input type="url" id="projDemoUrl" class="form-input" value="{{ project.demo_url }}" placeholder="https://huggingface.co/spaces/...">
+                </div>
+                <div class="form-group full">
+                    <label class="form-label" for="projProblem">Problem Statement</label>
+                    <textarea id="projProblem" class="form-textarea" rows="2">{{ project.problem_statement }}</textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="projObjective">Project Objective</label>
+                    <textarea id="projObjective" class="form-textarea" rows="2">{{ project.objective }}</textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="projContribution">My Contribution</label>
+                    <textarea id="projContribution" class="form-textarea" rows="2">{{ project.contribution }}</textarea>
+                </div>
+                <div class="form-group full">
+                    <label class="form-label" for="projArchitecture">Architecture Overview</label>
+                    <textarea id="projArchitecture" class="form-textarea" rows="2">{{ project.architecture_overview }}</textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="projDataset">Dataset Information</label>
+                    <textarea id="projDataset" class="form-textarea" rows="2">{{ project.dataset_info }}</textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="projAlgorithms">Algorithms &amp; Models</label>
+                    <textarea id="projAlgorithms" class="form-textarea" rows="2">{{ project.algorithms_models }}</textarea>
+                </div>
+                <div class="form-group full">
+                    <label class="form-label" for="projMetrics">Evaluation Metrics</label>
+                    <textarea id="projMetrics" class="form-textarea" rows="2">{{ project.evaluation_metrics }}</textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="projChallenges">Challenges</label>
+                    <textarea id="projChallenges" class="form-textarea" rows="2">{{ project.challenges }}</textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="projSolutions">Solutions</label>
+                    <textarea id="projSolutions" class="form-textarea" rows="2">{{ project.solutions }}</textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="projLearnings">Key Learnings</label>
+                    <textarea id="projLearnings" class="form-textarea" rows="2">{{ project.key_learnings }}</textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="projFuture">Future Improvements</label>
+                    <textarea id="projFuture" class="form-textarea" rows="2">{{ project.future_improvements }}</textarea>
+                </div>
+            </div>
+        </details>
+
+        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:20px; padding-top:16px; border-top:1px solid var(--border-subtle);">
+            <button type="button" class="btn btn-secondary" data-save-status="draft" id="saveDraftBtn">
+                <i class="fas fa-floppy-disk"></i> Save Draft
+            </button>
+            <button type="button" class="btn btn-primary" data-save-status="published" id="publishBtn">
+                <i class="fas fa-rocket"></i> {{ 'Update & Publish' if mode == 'edit' else 'Publish Project' }}
+            </button>
+            {% if mode == 'edit' %}
+            <button type="button" class="btn btn-ghost" id="saveCurrentBtn">
+                <i class="fas fa-check"></i> Update (Keep Status)
+            </button>
+            {% if project.status != 'archived' %}
+            <button type="button" class="btn btn-warning" id="archiveBtn">
+                <i class="fas fa-box-archive"></i> Archive
+            </button>
+            {% else %}
+            <button type="button" class="btn btn-success" id="restoreBtn">
+                <i class="fas fa-rotate-left"></i> Restore
+            </button>
+            {% endif %}
+            <button type="button" class="btn btn-danger" id="deleteProjectBtn">
+                <i class="fas fa-trash"></i> Delete Permanently
+            </button>
+            {% endif %}
+        </div>
+    </form>
+
+    <div class="sticky-preview">
+        <div class="panel-card">
+            <div class="panel-header">
+                <div>
+                    <div class="panel-title">Live Website Card Preview</div>
+                    <div class="form-help">Exact preview of how this card looks on your public site</div>
+                </div>
+                <span class="badge badge-neutral" id="previewStatusBadge">{{ project.status }}</span>
+            </div>
+            <div class="site-preview-card">
+                <div class="site-preview-image">
+                    <img src="{{ project.thumbnail_url or empty_image_url }}" alt="{{ project.image_alt or project.title }}" id="previewImg">
+                </div>
+                <div class="site-preview-info">
+                    <h3 id="previewTitle">{{ project.title or 'Untitled Project' }}</h3>
+                    <p id="previewDesc">{{ project.short_description or 'Your project short description will appear here.' }}</p>
+                    <div class="site-preview-tags" id="previewTags"></div>
+                    <div class="site-preview-links" id="previewLinks"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const form = document.getElementById("projectEditorForm");
+    const mode = form.dataset.mode;
+    const projectId = form.dataset.projectId;
+
+    const titleInput = document.getElementById("projTitle");
+    const slugInput = document.getElementById("projSlug");
+    const descInput = document.getElementById("projShortDesc");
+    const techInput = document.getElementById("projTechnologies");
+    const thumbInput = document.getElementById("projThumbnail");
+    const liveInput = document.getElementById("projLiveUrl");
+    const githubInput = document.getElementById("projGithubUrl");
+    const statusSelect = document.getElementById("projStatus");
+
+    let slugManuallyEdited = Boolean(slugInput.value.trim());
+    slugInput.addEventListener("input", () => { slugManuallyEdited = Boolean(slugInput.value.trim()); });
+    titleInput.addEventListener("input", () => {
+        if (!slugManuallyEdited) {
+            slugInput.value = titleInput.value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        }
+        updatePreview();
+    });
+
+    function updatePreview() {
+        document.getElementById("previewTitle").textContent = titleInput.value.trim() || "Untitled Project";
+        document.getElementById("previewDesc").textContent = descInput.value.trim() || "Your project short description will appear here.";
+        const rawThumb = thumbInput.value.trim();
+        const convertedThumb = window.normalizeDriveImageUrl ? window.normalizeDriveImageUrl(rawThumb) : rawThumb;
+        document.getElementById("previewImg").src = convertedThumb || window.EMPTY_IMAGE_PLACEHOLDER;
+        const badge = document.getElementById("previewStatusBadge");
+        badge.textContent = statusSelect.value;
+        badge.className = "badge badge-" + statusSelect.value;
+
+        const tagsContainer = document.getElementById("previewTags");
+        const techs = techInput.value.split(",").map(s => s.trim()).filter(Boolean);
+        tagsContainer.innerHTML = techs.map(t => {
+            const icon = window.guessTechIcon ? window.guessTechIcon(t) : "fas fa-code";
+            return `<span class="site-preview-tag"><i class="${icon}"></i> ${t.replace(/</g, "&lt;")}</span>`;
+        }).join("");
+
+        const linksContainer = document.getElementById("previewLinks");
+        let linksHtml = "";
+        if (liveInput.value.trim()) linksHtml += `<span class="site-live-link"><span class="site-live-dot"></span> Live</span>`;
+        if (githubInput.value.trim()) linksHtml += `<span class="site-github-link"><i class="fab fa-github"></i> GitHub</span>`;
+        linksContainer.innerHTML = linksHtml;
+    }
+
+    [descInput, techInput, thumbInput, liveInput, githubInput, statusSelect].forEach(el => {
+        el.addEventListener("input", updatePreview);
+        el.addEventListener("change", updatePreview);
+    });
+    updatePreview();
+
+    // Image upload modal triggers (Drag & Drop + File Select)
+    const thumbUploadBtn = document.getElementById("thumbnailUploadBtn");
+    if (thumbUploadBtn) {
+        thumbUploadBtn.addEventListener("click", function () {
+            openUploadModal({
+                title: "Project Thumbnail",
+                subtitle: "Upload a new image or pick one from Media Library (PNG, JPG, WebP, GIF, SVG · Max 5 MB)",
+                accept: "image/*",
+                multiple: false,
+                endpoint: "/admin/api/images/upload",
+                fieldName: "image",
+                mediaKind: "image",
+                onUploaded: function (results) {
+                    const res = results && results[0];
+                    if (!res || !res.url) return;
+                    thumbInput.value = res.url;
+                    updatePreview();
+                    showToast(res.fromLibrary ? "Thumbnail selected from Media Library!" : (res.warning ? `Uploaded locally (${res.warning})` : "Thumbnail uploaded to Cloudinary!"));
+                }
+            });
+        });
+    }
+
+    const uploadScreenshotsBtn = document.getElementById("uploadScreenshotsBtn");
+    if (uploadScreenshotsBtn) {
+        uploadScreenshotsBtn.addEventListener("click", function () {
+            const textarea = document.getElementById("projScreenshots");
+            openUploadModal({
+                title: "Project Screenshots",
+                subtitle: "Upload screenshot images or pick existing ones from Media Library (Max 5 MB each)",
+                accept: "image/*",
+                multiple: true,
+                endpoint: "/admin/api/images/upload",
+                fieldName: "image",
+                mediaKind: "image",
+                onUploaded: function (results) {
+                    const existingSet = new Set(textarea.value.split(/\n+/).map(s => s.trim()).filter(Boolean));
+                    const urls = (results || []).map(r => r && r.url).filter(u => u && !existingSet.has(u));
+                    if (!urls.length) {
+                        showToast("Selected screenshot(s) are already listed.");
+                        return;
+                    }
+                    const cur = textarea.value.trim();
+                    textarea.value = cur ? `${cur}\n${urls.join("\n")}` : urls.join("\n");
+                    const fromLib = results.every(r => r && r.fromLibrary);
+                    const hasWarn = results.some(r => r && r.warning);
+                    showToast(fromLib ? `Added ${urls.length} screenshot(s) from Media Library!` : (hasWarn ? `Uploaded ${urls.length} screenshot(s) locally.` : `Uploaded ${urls.length} screenshot(s) to Cloudinary!`));
+                }
+            });
+        });
+    }
+
+    function collectPayload(overrideStatus) {
+        const checkedCategories = Array.from(form.querySelectorAll('input[name="categories"]:checked')).map(cb => cb.value);
+        const primary = document.getElementById("projPrimaryCategory").value;
+        if (primary && !checkedCategories.includes(primary)) checkedCategories.unshift(primary);
+
+        return {
+            id: document.getElementById("projId").value.trim(),
+            title: titleInput.value.trim(),
+            slug: slugInput.value.trim(),
+            category: primary,
+            categories: checkedCategories,
+            short_description: descInput.value.trim(),
+            full_description: document.getElementById("projFullDesc").value.trim(),
+            technologies: techInput.value.split(",").map(s => s.trim()).filter(Boolean),
+            thumbnail_url: thumbInput.value.trim(),
+            image_alt: document.getElementById("projImageAlt").value.trim(),
+            video_url: document.getElementById("projVideoUrl").value.trim(),
+            shorts_url: document.getElementById("projShortsUrl").value.trim(),
+            screenshots: document.getElementById("projScreenshots").value.split(/\n+|,(?=\s*(?:https?:\/\/|\/|static\/|\.\.\/static\/))/).map(s => s.trim()).filter(Boolean),
+            github_url: githubInput.value.trim(),
+            live_url: liveInput.value.trim(),
+            docs_url: document.getElementById("projDocsUrl").value.trim(),
+            demo_url: document.getElementById("projDemoUrl").value.trim(),
+            status: overrideStatus || statusSelect.value,
+            sort_order: parseInt(document.getElementById("projSortOrder").value || "100", 10),
+            featured: document.getElementById("projFeatured").checked,
+            pinned: document.getElementById("projPinned").checked,
+            problem_statement: document.getElementById("projProblem").value.trim(),
+            objective: document.getElementById("projObjective").value.trim(),
+            contribution: document.getElementById("projContribution").value.trim(),
+            architecture_overview: document.getElementById("projArchitecture").value.trim(),
+            dataset_info: document.getElementById("projDataset").value.trim(),
+            algorithms_models: document.getElementById("projAlgorithms").value.trim(),
+            evaluation_metrics: document.getElementById("projMetrics").value.trim(),
+            challenges: document.getElementById("projChallenges").value.trim(),
+            solutions: document.getElementById("projSolutions").value.trim(),
+            key_learnings: document.getElementById("projLearnings").value.trim(),
+            future_improvements: document.getElementById("projFuture").value.trim(),
+        };
+    }
+
+    async function saveProject(overrideStatus, triggerBtn) {
+        if (!titleInput.value.trim() || !descInput.value.trim()) {
+            showToast("Project Title and Short Description are required.", "error");
+            return;
+        }
+        const payload = collectPayload(overrideStatus);
+        try {
+            const url = mode === "edit" ? `/admin/api/projects/${encodeURIComponent(projectId)}` : "/admin/api/projects";
+            const method = mode === "edit" ? "PUT" : "POST";
+            const res = await adminFetch(url, {
+                method,
+                button: triggerBtn || null,
+                loadingText: "Saving...",
+                body: JSON.stringify(payload)
+            });
+            showToast(res.message || "Project saved!");
+            if (mode === "create" && res.project && res.project.id) {
+                setTimeout(() => { window.location.href = `/admin/projects/${encodeURIComponent(res.project.id)}/edit`; }, 450);
+            } else {
+                setTimeout(() => window.location.reload(), 450);
+            }
+        } catch (err) {
+            showToast(err.message, "error");
+        }
+    }
+
+    document.getElementById("saveDraftBtn").addEventListener("click", function () { saveProject("draft", this); });
+    document.getElementById("publishBtn").addEventListener("click", function () { saveProject("published", this); });
+    const saveCurrentBtn = document.getElementById("saveCurrentBtn");
+    if (saveCurrentBtn) saveCurrentBtn.addEventListener("click", function () { saveProject(null, this); });
+
+    const archiveBtn = document.getElementById("archiveBtn");
+    if (archiveBtn) {
+        archiveBtn.addEventListener("click", async () => {
+            const ok = await showConfirmModal({
+                title: "Archive Project?",
+                message: "This project will be hidden from the public website and moved to Archived. You can restore it anytime.",
+                confirmText: "Yes, Archive",
+                variant: "danger"
+            });
+            if (!ok) return;
+            try {
+                await adminFetch(`/admin/api/projects/${encodeURIComponent(projectId)}/archive`, {
+                    method: "POST",
+                    button: archiveBtn,
+                    loadingText: "Archiving..."
+                });
+                showToast("Project archived.");
+                setTimeout(() => { window.location.href = "/admin/projects"; }, 450);
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        });
+    }
+
+    const restoreBtn = document.getElementById("restoreBtn");
+    if (restoreBtn) {
+        restoreBtn.addEventListener("click", async () => {
+            try {
+                await adminFetch(`/admin/api/projects/${encodeURIComponent(projectId)}/restore`, {
+                    method: "POST",
+                    button: restoreBtn,
+                    loadingText: "Restoring...",
+                    body: JSON.stringify({ status: "draft" })
+                });
+                showToast("Project restored to Draft.");
+                setTimeout(() => window.location.reload(), 600);
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        });
+    }
+
+    const deleteProjectBtn = document.getElementById("deleteProjectBtn");
+    if (deleteProjectBtn) {
+        deleteProjectBtn.addEventListener("click", async () => {
+            const ok = await showConfirmModal({
+                title: "Delete Project Permanently?",
+                message: "This will permanently delete this project row from Google Sheets. This cannot be undone.",
+                confirmText: "Delete Forever",
+                variant: "danger"
+            });
+            if (!ok) return;
+            try {
+                await adminFetch(`/admin/api/projects/${encodeURIComponent(projectId)}`, {
+                    method: "DELETE",
+                    button: deleteProjectBtn,
+                    loadingText: "Deleting..."
+                });
+                showToast("Project deleted permanently.");
+                setTimeout(() => { window.location.href = "/admin/projects"; }, 450);
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

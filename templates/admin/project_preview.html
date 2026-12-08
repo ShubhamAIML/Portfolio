@@ -1,0 +1,119 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Preview: {{ project.title }}{% endblock %}
+{% block page_title %}Website Preview{% endblock %}
+
+{% block topbar_actions %}
+<a href="{{ url_for('admin.project_edit_page', project_id=project.id) }}" class="btn btn-primary btn-sm" title="Back to Editor">
+    <i class="fas fa-pen"></i> Edit <span class="topbar-btn-label">Project</span>
+</a>
+{% if project.status == 'published' and project.slug %}
+<a href="/projects/{{ project.slug }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" title="Live Detail Page">
+    <i class="fas fa-arrow-up-right-from-square"></i> <span class="topbar-btn-label">Live Detail Page</span>
+</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="alert alert-info">
+    <i class="fas fa-eye"></i>
+    <span>Admin Preview Mode — Status: <strong>{{ project.status|upper }}</strong>. Below is the exact card appearance on your live ShubCodeX website plus optional case study details.</span>
+</div>
+
+<div class="two-col-grid">
+    <div>
+        <div class="panel-card">
+            <div class="panel-header">
+                <div class="panel-title">Live Website Card Appearance</div>
+                <div style="display:flex; gap:6px;">
+                    <span class="badge badge-{{ project.status }}">{{ project.status }}</span>
+                    {% if project.pinned %}<span class="badge badge-draft"><i class="fas fa-thumbtack"></i> Pinned</span>{% endif %}
+                    {% if project.featured %}<span class="badge badge-featured">Featured</span>{% endif %}
+                </div>
+            </div>
+            <div style="max-width: 420px; margin: 0 auto;">
+                <div class="site-preview-card">
+                    <div class="site-preview-image">
+                        <img src="{{ project.thumbnail_url or empty_image_url }}" alt="{{ project.image_alt }}">
+                    </div>
+                    <div class="site-preview-info">
+                        <h3>{{ project.title }}</h3>
+                        <p>{{ project.short_description }}</p>
+                        <div class="site-preview-tags">
+                            {% for tech in project.technologies %}
+                            <span class="site-preview-tag"><i class="fas fa-code"></i> {{ tech }}</span>
+                            {% endfor %}
+                        </div>
+                        <div class="site-preview-links">
+                            {% if project.live_url %}
+                            <a href="{{ project.live_url }}" target="_blank" rel="noopener noreferrer" class="site-live-link">
+                                <span class="site-live-dot"></span> Live
+                            </a>
+                            {% endif %}
+                            {% if project.github_url %}
+                            <a href="{{ project.github_url }}" target="_blank" rel="noopener noreferrer" class="site-github-link">
+                                <i class="fab fa-github"></i> GitHub
+                            </a>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel-card">
+        <div class="panel-header">
+            <div class="panel-title">Full Project Details</div>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px;">
+            {% for cat in project.categories %}<span class="badge badge-neutral">{{ cat }}</span>{% endfor %}
+        </div>
+        <p style="color:var(--text-secondary); font-size:14px; line-height:1.7; margin-bottom:16px;">
+            {{ project.full_description or project.short_description }}
+        </p>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            {% if project.docs_url %}<a href="{{ project.docs_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Documentation</a>{% endif %}
+            {% if project.demo_url %}<a href="{{ project.demo_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Demo</a>{% endif %}
+            {% if project.video_url %}<a href="{{ project.video_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm"><i class="fab fa-youtube"></i> YouTube Video</a>{% endif %}
+            {% if project.shorts_url %}<a href="{{ project.shorts_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm"><i class="fas fa-mobile-screen-button"></i> YouTube Shorts</a>{% endif %}
+        </div>
+
+        {% if project.screenshots %}
+        <div class="form-section-title">Additional Screenshots</div>
+        <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap:10px;">
+            {% for shot in project.screenshots %}
+            <img src="{{ shot }}" alt="Screenshot" style="width:100%; height:90px; object-fit:cover; border-radius:8px; border:1px solid var(--border-subtle);">
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{% set case_fields = [
+    ("Problem Statement", project.problem_statement),
+    ("Objective", project.objective),
+    ("My Contribution", project.contribution),
+    ("Architecture Overview", project.architecture_overview),
+    ("Dataset Information", project.dataset_info),
+    ("Algorithms & Models", project.algorithms_models),
+    ("Evaluation Metrics", project.evaluation_metrics),
+    ("Challenges", project.challenges),
+    ("Solutions", project.solutions),
+    ("Key Learnings", project.key_learnings),
+    ("Future Improvements", project.future_improvements),
+] %}
+{% set has_case = case_fields | selectattr('1') | list %}
+{% if has_case %}
+<div class="panel-card">
+    <div class="panel-header"><div class="panel-title">Case Study Breakdown</div></div>
+    <div class="form-grid">
+        {% for label, value in has_case %}
+        <div class="stat-card">
+            <div class="stat-label">{{ label }}</div>
+            <p style="margin-top:8px; font-size:13.5px; color:var(--text-secondary); white-space:pre-line;">{{ value }}</p>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}

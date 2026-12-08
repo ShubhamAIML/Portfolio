@@ -1,0 +1,568 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Projects{% endblock %}
+{% block page_title %}Projects Manager{% endblock %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-ghost btn-sm" id="syncSheetBtn" title="Sync all extra columns &amp; rows on Google Sheets">
+    <i class="fas fa-table"></i> <span class="topbar-btn-label">Sync Sheet</span>
+</button>
+<button type="button" class="btn btn-ghost btn-sm" id="refreshProjectsBtn" title="Sync from Google Sheets">
+    <i class="fas fa-rotate"></i> <span class="topbar-btn-label">Refresh</span>
+</button>
+{% endblock %}
+
+{% block content %}
+<div class="panel-card">
+    <div class="projects-board-header">
+        <div>
+            <div class="panel-title">Portfolio Projects</div>
+            <div class="form-help">
+                Drag projects using the <i class="fas fa-grip-vertical"></i> handle to reorder. <strong>Pinned</strong> projects always stay at the front on your website.
+            </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <span class="badge badge-neutral"><i class="fas fa-thumbtack"></i> <span id="statPinnedCount">{{ stats.pinned }}</span> Pinned</span>
+            <span class="badge badge-featured"><i class="fas fa-star"></i> <span id="statFeaturedCount">{{ stats.featured }}</span> Featured</span>
+            <a href="{{ url_for('admin.project_new_page') }}" class="btn btn-primary btn-sm" id="boardAddProjectBtn">
+                <i class="fas fa-plus"></i> Add Project
+            </a>
+        </div>
+    </div>
+
+    <div class="status-tabs" id="projectStatusTabs">
+        <a href="{{ url_for('admin.projects_page', status='all', category=filters.category, q=filters.q, sort=filters.sort) }}" class="status-tab {{ 'active' if filters.status == 'all' }}">
+            All (<span id="statTotalCount">{{ stats.total }}</span>)
+        </a>
+        <a href="{{ url_for('admin.projects_page', status='published', category=filters.category, q=filters.q, sort=filters.sort) }}" class="status-tab {{ 'active' if filters.status == 'published' }}">
+            Published (<span id="statPublishedCount">{{ stats.published }}</span>)
+        </a>
+        <a href="{{ url_for('admin.projects_page', status='draft', category=filters.category, q=filters.q, sort=filters.sort) }}" class="status-tab {{ 'active' if filters.status == 'draft' }}">
+            Drafts (<span id="statDraftCount">{{ stats.draft }}</span>)
+        </a>
+        <a href="{{ url_for('admin.projects_page', status='archived', category=filters.category, q=filters.q, sort=filters.sort) }}" class="status-tab {{ 'active' if filters.status == 'archived' }}">
+            Archived (<span id="statArchivedCount">{{ stats.archived }}</span>)
+        </a>
+    </div>
+
+    <form method="GET" action="{{ url_for('admin.projects_page') }}" class="toolbar" id="projectsFilterForm">
+        <input type="hidden" name="status" value="{{ filters.status }}" id="filterStatusInput">
+        <input
+            type="text"
+            name="q"
+            id="filterQueryInput"
+            class="form-input search-input"
+            value="{{ filters.q }}"
+            placeholder="Search by title, ID, slug, or technology..."
+        >
+        <select name="category" id="filterCategorySelect" class="form-select" style="width: auto; min-width: 165px;">
+            <option value="all" {{ 'selected' if filters.category == 'all' }}>All Categories</option>
+            {% for slug, label in categories %}
+            <option value="{{ slug }}" {{ 'selected' if filters.category == slug }}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <select name="sort" id="filterSortSelect" class="form-select" style="width: auto; min-width: 155px;">
+            <option value="order" {{ 'selected' if filters.sort == 'order' }}>Sort: Display Order</option>
+            <option value="featured" {{ 'selected' if filters.sort == 'featured' }}>Sort: Featured First</option>
+            <option value="updated" {{ 'selected' if filters.sort == 'updated' }}>Sort: Last Updated</option>
+            <option value="title" {{ 'selected' if filters.sort == 'title' }}>Sort: Title A-Z</option>
+        </select>
+        <button type="submit" class="btn btn-secondary"><i class="fas fa-filter"></i> Filter</button>
+        {% if filters.q or filters.category != 'all' or filters.status != 'all' %}
+        <a href="{{ url_for('admin.projects_page') }}" class="btn btn-ghost">Reset</a>
+        {% endif %}
+    </form>
+
+    <div class="save-order-banner" id="saveOrderBanner">
+        <div style="display:flex; align-items:center; gap:10px; font-size:13.5px;">
+            <i class="fas fa-arrows-up-down-left-right" style="color:var(--accent-start);"></i>
+            <span>Project order changed. Save to sync the new positions to Google Sheets &amp; public website.</span>
+        </div>
+        <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-ghost btn-sm" id="discardOrderBtn">Reset</button>
+            <button type="button" class="btn btn-primary btn-sm" id="saveOrderBannerBtn">
+                <i class="fas fa-check"></i> Save New Order
+            </button>
+        </div>
+    </div>
+
+    <div id="projectsBoardWrapper">
+        {% if needs_hydration %}
+        <div class="skeleton-stack">
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+        </div>
+        {% elif projects %}
+        <div class="projects-board" id="projectsBoard">
+            {% for p in projects %}
+            <div
+                class="project-row-card {{ 'pinned-card' if p.pinned }}"
+                data-project-id="{{ p.id }}"
+                data-pinned="{{ 'true' if p.pinned else 'false' }}"
+            >
+                <div class="drag-controls">
+                    <button type="button" class="drag-handle" title="Drag up or down to reorder" aria-label="Drag to reorder">
+                        <i class="fas fa-grip-vertical"></i>
+                    </button>
+                    <span class="order-pill">#<span class="order-index">{{ loop.index }}</span></span>
+                    <div class="order-arrows">
+                        <button type="button" class="btn btn-ghost btn-sm move-up-btn" title="Move Up"><i class="fas fa-chevron-up"></i></button>
+                        <button type="button" class="btn btn-ghost btn-sm move-down-btn" title="Move Down"><i class="fas fa-chevron-down"></i></button>
+                    </div>
+                </div>
+
+                <div class="project-thumb-wrap">
+                    <img src="{{ p.thumbnail_url or empty_image_url }}" alt="{{ p.image_alt }}" loading="lazy" draggable="false">
+                    {% if p.pinned %}
+                    <span class="pin-corner-badge"><i class="fas fa-thumbtack"></i> PINNED</span>
+                    {% endif %}
+                </div>
+
+                <div class="project-main-info">
+                    <div class="project-title-line">
+                        <h3>{{ p.title }}</h3>
+                        <span class="badge badge-{{ p.status }}">{{ p.status }}</span>
+                        {% if p.featured %}
+                        <span class="badge badge-featured"><i class="fas fa-star"></i> Featured</span>
+                        {% endif %}
+                        {% if p.video_url %}
+                        <span class="badge badge-connected"><i class="fab fa-youtube"></i> Video</span>
+                        {% endif %}
+                        {% if p.shorts_url %}
+                        <span class="badge badge-connected"><i class="fas fa-mobile-screen-button"></i> Shorts</span>
+                        {% endif %}
+                    </div>
+                    <p class="project-desc-snippet">{{ p.short_description }}</p>
+                    <div class="project-meta-pills">
+                        <span class="badge badge-neutral">ID: {{ p.id }}</span>
+                        {% for cat in p.categories[:3] %}
+                        <span class="badge badge-neutral">{{ cat }}</span>
+                        {% endfor %}
+                        {% for tech in p.technologies[:4] %}
+                        <span class="tech-mini-pill">{{ tech }}</span>
+                        {% endfor %}
+                        {% if p.technologies|length > 4 %}
+                        <span class="form-help">+{{ p.technologies|length - 4 }} more</span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="project-row-actions">
+                    <div class="project-toggle-strip">
+                        <button
+                            type="button"
+                            class="btn btn-sm {{ 'btn-pin-active' if p.pinned else 'btn-ghost' }} toggle-pin-btn"
+                            data-id="{{ p.id }}"
+                            data-pinned="{{ 'true' if p.pinned else 'false' }}"
+                            title="Pin project to always appear first"
+                        >
+                            <i class="fas fa-thumbtack"></i> {{ 'Pinned' if p.pinned else 'Pin' }}
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-sm {{ 'btn-primary' if p.featured else 'btn-ghost' }} toggle-featured-btn"
+                            data-id="{{ p.id }}"
+                            data-featured="{{ 'true' if p.featured else 'false' }}"
+                            title="Toggle Homepage Featured"
+                        >
+                            <i class="fas fa-star"></i> {{ 'Featured' if p.featured else 'Feature' }}
+                        </button>
+                    </div>
+                    <div class="project-crud-strip">
+                        <a href="{{ url_for('admin.project_edit_page', project_id=p.id) }}" class="btn btn-secondary btn-sm" draggable="false">
+                            <i class="fas fa-pen"></i> Edit
+                        </a>
+                        <a href="{{ url_for('admin.project_preview_page', project_id=p.id) }}" class="btn btn-ghost btn-sm" title="Admin Preview" draggable="false">
+                            <i class="fas fa-eye"></i>
+                        </a>
+                        {% if p.status == 'published' and p.slug %}
+                        <a href="/projects/{{ p.slug }}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm" title="Open Live Project Detail Page" draggable="false">
+                            <i class="fas fa-arrow-up-right-from-square"></i>
+                        </a>
+                        {% endif %}
+                        {% if p.status == 'draft' %}
+                        <button type="button" class="btn btn-success btn-sm quick-publish-btn" data-id="{{ p.id }}" title="Publish Now">
+                            <i class="fas fa-rocket"></i> Publish
+                        </button>
+                        {% endif %}
+                        {% if p.status == 'archived' %}
+                        <button type="button" class="btn btn-success btn-sm restore-project-btn" data-id="{{ p.id }}">
+                            <i class="fas fa-rotate-left"></i> Restore
+                        </button>
+                        {% else %}
+                        <button type="button" class="btn btn-warning btn-sm archive-project-btn" data-id="{{ p.id }}" title="Archive">
+                            <i class="fas fa-box-archive"></i>
+                        </button>
+                        {% endif %}
+                        <button type="button" class="btn btn-danger btn-sm delete-project-btn" data-id="{{ p.id }}" data-title="{{ p.title }}" title="Delete Permanently">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <i class="fas fa-magnifying-glass"></i>
+            <h3>No matching projects found</h3>
+            <p style="margin-top:6px;">Try adjusting your filters or create a new project.</p>
+            <a href="{{ url_for('admin.project_new_page') }}" class="btn btn-primary" style="margin-top:14px;">
+                <i class="fas fa-plus"></i> Create Project
+            </a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const NEEDS_HYDRATION = {{ 'true' if needs_hydration else 'false' }};
+    const CURRENT_FILTERS = {{ filters|tojson }};
+    const wrapper = document.getElementById("projectsBoardWrapper");
+    const refreshBtn = document.getElementById("refreshProjectsBtn");
+    const saveOrderBanner = document.getElementById("saveOrderBanner");
+    const saveOrderBannerBtn = document.getElementById("saveOrderBannerBtn");
+    const discardOrderBtn = document.getElementById("discardOrderBtn");
+
+    let isSavingOrder = false;
+
+    function getBoard() {
+        return document.getElementById("projectsBoard");
+    }
+
+    function getOrderedIds() {
+        const board = getBoard();
+        if (!board) return [];
+        return Array.from(board.querySelectorAll(".project-row-card")).map(c => c.dataset.projectId);
+    }
+
+    function refreshOrderNumbers() {
+        const board = getBoard();
+        if (!board) return;
+        board.querySelectorAll(".project-row-card").forEach((card, idx) => {
+            const label = card.querySelector(".order-index");
+            if (label) label.textContent = idx + 1;
+        });
+    }
+
+    function enforcePinnedGroupBoundary() {
+        const board = getBoard();
+        if (!board) return;
+        const cards = Array.from(board.querySelectorAll(".project-row-card"));
+        const pinnedCards = cards.filter(c => c.dataset.pinned === "true");
+        const regularCards = cards.filter(c => c.dataset.pinned !== "true");
+        pinnedCards.concat(regularCards).forEach(c => board.appendChild(c));
+        refreshOrderNumbers();
+    }
+
+    function markOrderChanged() {
+        refreshOrderNumbers();
+        if (saveOrderBanner) saveOrderBanner.classList.add("visible");
+    }
+
+    async function persistOrder(autoSaved = false) {
+        const board = getBoard();
+        if (!board || isSavingOrder) return;
+        enforcePinnedGroupBoundary();
+        const orderedIds = getOrderedIds();
+        if (!orderedIds.length) return;
+        isSavingOrder = true;
+        try {
+            await adminFetch("/admin/api/projects/reorder", {
+                method: "POST",
+                button: saveOrderBannerBtn,
+                loadingText: "Saving...",
+                body: JSON.stringify({ ordered_ids: orderedIds })
+            });
+            if (board.__sortableController) board.__sortableController.markSaved();
+            else if (saveOrderBanner) saveOrderBanner.classList.remove("visible");
+            showToast(autoSaved ? "Project position updated!" : "Project display order saved!");
+        } catch (err) {
+            markOrderChanged();
+            showToast(err.message, "error");
+        } finally {
+            isSavingOrder = false;
+        }
+    }
+
+    function updateStatsUI(stats) {
+        if (!stats) return;
+        const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val ?? 0; };
+        setTxt("statPinnedCount", stats.pinned);
+        setTxt("statFeaturedCount", stats.featured);
+        setTxt("statTotalCount", stats.total);
+        setTxt("statPublishedCount", stats.published);
+        setTxt("statDraftCount", stats.draft);
+        setTxt("statArchivedCount", stats.archived);
+    }
+
+    function renderProjects(projects) {
+        if (saveOrderBanner) saveOrderBanner.classList.remove("visible");
+        if (!projects || !projects.length) {
+            wrapper.innerHTML = `
+                <div class="empty-state">
+                    <i class="fas fa-magnifying-glass"></i>
+                    <h3>No matching projects found</h3>
+                    <p style="margin-top:6px;">Try adjusting your filters or create a new project.</p>
+                    <a href="/admin/projects/new" class="btn btn-primary" style="margin-top:14px;">
+                        <i class="fas fa-plus"></i> Create Project
+                    </a>
+                </div>`;
+            return;
+        }
+        const cards = projects.map((p, idx) => {
+            const cats = (p.categories || []).slice(0, 3).map(c => `<span class="badge badge-neutral">${escapeHtml(c)}</span>`).join("");
+            const techs = (p.technologies || []).slice(0, 4).map(t => `<span class="tech-mini-pill">${escapeHtml(t)}</span>`).join("");
+            const extraTech = (p.technologies || []).length > 4 ? `<span class="form-help">+${p.technologies.length - 4} more</span>` : "";
+            const publishBtn = p.status === "draft"
+                ? `<button type="button" class="btn btn-success btn-sm quick-publish-btn" data-id="${escapeHtml(p.id)}" title="Publish Now"><i class="fas fa-rocket"></i> Publish</button>`
+                : "";
+            const archiveBtn = p.status === "archived"
+                ? `<button type="button" class="btn btn-success btn-sm restore-project-btn" data-id="${escapeHtml(p.id)}"><i class="fas fa-rotate-left"></i> Restore</button>`
+                : `<button type="button" class="btn btn-warning btn-sm archive-project-btn" data-id="${escapeHtml(p.id)}" title="Archive"><i class="fas fa-box-archive"></i></button>`;
+            return `
+            <div class="project-row-card ${p.pinned ? "pinned-card" : ""}" data-project-id="${escapeHtml(p.id)}" data-id="${escapeHtml(p.id)}" data-pinned="${p.pinned ? "true" : "false"}">
+                <div class="drag-controls">
+                    <button type="button" class="drag-handle" title="Drag up or down to reorder" aria-label="Drag to reorder">
+                        <i class="fas fa-grip-vertical"></i>
+                    </button>
+                    <span class="order-pill">#<span class="order-index">${idx + 1}</span></span>
+                    <div class="order-arrows">
+                        <button type="button" class="btn btn-ghost btn-sm move-up-btn" title="Move Up"><i class="fas fa-chevron-up"></i></button>
+                        <button type="button" class="btn btn-ghost btn-sm move-down-btn" title="Move Down"><i class="fas fa-chevron-down"></i></button>
+                    </div>
+                </div>
+                <div class="project-thumb-wrap">
+                    <img src="${escapeHtml(p.thumbnail_url || window.EMPTY_IMAGE_PLACEHOLDER)}" alt="${escapeHtml(p.image_alt)}" loading="lazy" draggable="false">
+                    ${p.pinned ? '<span class="pin-corner-badge"><i class="fas fa-thumbtack"></i> PINNED</span>' : ""}
+                </div>
+                <div class="project-main-info">
+                    <div class="project-title-line">
+                        <h3>${escapeHtml(p.title)}</h3>
+                        <span class="badge badge-${escapeHtml(p.status)}">${escapeHtml(p.status)}</span>
+                        ${p.featured ? '<span class="badge badge-featured"><i class="fas fa-star"></i> Featured</span>' : ""}
+                        ${p.video_url ? '<span class="badge badge-connected"><i class="fab fa-youtube"></i> Video</span>' : ""}
+                        ${p.shorts_url ? '<span class="badge badge-connected"><i class="fas fa-mobile-screen-button"></i> Shorts</span>' : ""}
+                    </div>
+                    <p class="project-desc-snippet">${escapeHtml(p.short_description)}</p>
+                    <div class="project-meta-pills">
+                        <span class="badge badge-neutral">ID: ${escapeHtml(p.id)}</span>
+                        ${cats}${techs}${extraTech}
+                    </div>
+                </div>
+                <div class="project-row-actions">
+                    <div class="project-toggle-strip">
+                        <button type="button" class="btn btn-sm ${p.pinned ? "btn-pin-active" : "btn-ghost"} toggle-pin-btn" data-id="${escapeHtml(p.id)}" data-pinned="${p.pinned ? "true" : "false"}">
+                            <i class="fas fa-thumbtack"></i> ${p.pinned ? "Pinned" : "Pin"}
+                        </button>
+                        <button type="button" class="btn btn-sm ${p.featured ? "btn-primary" : "btn-ghost"} toggle-featured-btn" data-id="${escapeHtml(p.id)}" data-featured="${p.featured ? "true" : "false"}">
+                            <i class="fas fa-star"></i> ${p.featured ? "Featured" : "Feature"}
+                        </button>
+                    </div>
+                    <div class="project-crud-strip">
+                        <a href="/admin/projects/${encodeURIComponent(p.id)}/edit" class="btn btn-secondary btn-sm" draggable="false"><i class="fas fa-pen"></i> Edit</a>
+                        <a href="/admin/projects/${encodeURIComponent(p.id)}/preview" class="btn btn-ghost btn-sm" title="Admin Preview" draggable="false"><i class="fas fa-eye"></i></a>
+                        ${(p.status === "published" && p.slug) ? `<a href="/projects/${encodeURIComponent(p.slug)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm" title="Live Detail Page" draggable="false"><i class="fas fa-arrow-up-right-from-square"></i></a>` : ""}
+                        ${publishBtn}
+                        ${archiveBtn}
+                        <button type="button" class="btn btn-danger btn-sm delete-project-btn" data-id="${escapeHtml(p.id)}" data-title="${escapeHtml(p.title)}" title="Delete Permanently">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>`;
+        }).join("");
+        wrapper.innerHTML = `<div class="projects-board" id="projectsBoard">${cards}</div>`;
+        initBoardInteractions();
+    }
+
+    function initBoardInteractions() {
+        const board = getBoard();
+        if (!board || !window.initSortableBoard) return;
+        board.querySelectorAll(".project-row-card").forEach(c => {
+            c.dataset.id = c.dataset.projectId;
+        });
+        window.initSortableBoard({
+            board,
+            banner: saveOrderBanner,
+            itemSelector: ".project-row-card",
+            handleSelector: ".drag-handle",
+            placeholderClass: "project-drop-placeholder",
+            placeholderText: "Drop project here",
+            canSwap: (activeCard, candidate) => (activeCard.dataset.pinned === "true") === (candidate.dataset.pinned === "true"),
+            onOrderVisualUpdate: refreshOrderNumbers
+        });
+    }
+
+    async function loadProjects(force = false) {
+        if (force || !getBoard()) {
+            wrapper.innerHTML = '<div class="skeleton-stack"><div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div></div>';
+        }
+        const qs = new URLSearchParams({
+            q: CURRENT_FILTERS.q || "",
+            category: CURRENT_FILTERS.category || "all",
+            status: CURRENT_FILTERS.status || "all",
+            sort: CURRENT_FILTERS.sort || "order",
+            refresh: force ? "1" : "0"
+        });
+        try {
+            const res = await adminFetch(`/admin/api/projects?${qs.toString()}`, {
+                button: force ? refreshBtn : null,
+                loadingText: ""
+            });
+            showDynamicWarning(res.warning || "");
+            updateStatsUI(res.stats);
+            renderProjects(res.projects || []);
+        } catch (err) {
+            wrapper.innerHTML = `<div class="empty-state"><i class="fas fa-triangle-exclamation"></i><p>${escapeHtml(err.message)}</p></div>`;
+            showToast(err.message, "error");
+        }
+    }
+
+    initBoardInteractions();
+    if (NEEDS_HYDRATION) loadProjects(false);
+    if (refreshBtn) refreshBtn.addEventListener("click", () => loadProjects(true));
+    const syncSheetBtn = document.getElementById("syncSheetBtn");
+    if (syncSheetBtn) {
+        syncSheetBtn.addEventListener("click", async function () {
+            try {
+                const res = await adminFetch("/admin/api/projects/sync-sheet", {
+                    method: "POST",
+                    button: syncSheetBtn,
+                    loadingText: "Syncing..."
+                });
+                showToast(res.message);
+                await loadProjects(false);
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        });
+    }
+    if (saveOrderBannerBtn) saveOrderBannerBtn.addEventListener("click", () => persistOrder(false));
+    if (discardOrderBtn) discardOrderBtn.addEventListener("click", () => {
+        if (saveOrderBanner) saveOrderBanner.classList.remove("visible");
+        loadProjects(false);
+    });
+
+    // Delegated click handlers for up/down, pin, feature, publish, archive, restore, delete
+    wrapper.addEventListener("click", async function (e) {
+        const upBtn = e.target.closest(".move-up-btn");
+        const downBtn = e.target.closest(".move-down-btn");
+        const pinBtn = e.target.closest(".toggle-pin-btn");
+        const featBtn = e.target.closest(".toggle-featured-btn");
+        const quickPubBtn = e.target.closest(".quick-publish-btn");
+        const archBtn = e.target.closest(".archive-project-btn");
+        const restBtn = e.target.closest(".restore-project-btn");
+        const delBtn = e.target.closest(".delete-project-btn");
+        const board = getBoard();
+
+        if (upBtn && board) {
+            const card = upBtn.closest(".project-row-card");
+            const prev = card.previousElementSibling;
+            if (prev && prev.dataset.pinned === card.dataset.pinned) {
+                board.insertBefore(card, prev);
+                if (board.__sortableController) board.__sortableController.sync();
+                else markOrderChanged();
+            } else if (prev) {
+                showToast("Pinned projects stay at the top. Unpin to move above/below them.", "error");
+            }
+        } else if (downBtn && board) {
+            const card = downBtn.closest(".project-row-card");
+            const next = card.nextElementSibling;
+            if (next && next.dataset.pinned === card.dataset.pinned) {
+                board.insertBefore(next, card);
+                if (board.__sortableController) board.__sortableController.sync();
+                else markOrderChanged();
+            } else if (next) {
+                showToast("Pinned projects stay at the top. Unpin to move below regular projects.", "error");
+            }
+        } else if (pinBtn) {
+            const id = pinBtn.dataset.id;
+            const nextPinned = pinBtn.dataset.pinned !== "true";
+            try {
+                await adminFetch(`/admin/api/projects/${encodeURIComponent(id)}`, {
+                    method: "PUT",
+                    button: pinBtn,
+                    loadingText: "...",
+                    body: JSON.stringify({ pinned: nextPinned })
+                });
+                showToast(nextPinned ? "Project pinned to top!" : "Project unpinned.");
+                await loadProjects(false);
+            } catch (err) { showToast(err.message, "error"); }
+        } else if (featBtn) {
+            const id = featBtn.dataset.id;
+            const nextFeatured = featBtn.dataset.featured !== "true";
+            try {
+                await adminFetch(`/admin/api/projects/${encodeURIComponent(id)}`, {
+                    method: "PUT",
+                    button: featBtn,
+                    loadingText: "...",
+                    body: JSON.stringify({ featured: nextFeatured })
+                });
+                showToast(nextFeatured ? "Marked as featured." : "Removed from featured.");
+                await loadProjects(false);
+            } catch (err) { showToast(err.message, "error"); }
+        } else if (quickPubBtn) {
+            try {
+                await adminFetch(`/admin/api/projects/${encodeURIComponent(quickPubBtn.dataset.id)}`, {
+                    method: "PUT",
+                    button: quickPubBtn,
+                    loadingText: "...",
+                    body: JSON.stringify({ status: "published" })
+                });
+                showToast("Project published!");
+                await loadProjects(false);
+            } catch (err) { showToast(err.message, "error"); }
+        } else if (archBtn) {
+            const ok = await showConfirmModal({
+                title: "Archive Project?",
+                message: "This project will be removed from the public website and moved to Archived. You can restore it anytime.",
+                confirmText: "Yes, Archive",
+                variant: "danger"
+            });
+            if (!ok) return;
+            try {
+                await adminFetch(`/admin/api/projects/${encodeURIComponent(archBtn.dataset.id)}/archive`, {
+                    method: "POST",
+                    button: archBtn,
+                    loadingText: ""
+                });
+                showToast("Project archived.");
+                await loadProjects(false);
+            } catch (err) { showToast(err.message, "error"); }
+        } else if (restBtn) {
+            try {
+                await adminFetch(`/admin/api/projects/${encodeURIComponent(restBtn.dataset.id)}/restore`, {
+                    method: "POST",
+                    button: restBtn,
+                    loadingText: "...",
+                    body: JSON.stringify({ status: "published" })
+                });
+                showToast("Project restored and published.");
+                await loadProjects(false);
+            } catch (err) { showToast(err.message, "error"); }
+        } else if (delBtn) {
+            const ok = await showConfirmModal({
+                title: "Delete Project Permanently?",
+                message: `This will permanently delete "${delBtn.dataset.title || "this project"}" from Google Sheets. This action cannot be undone.`,
+                confirmText: "Delete Forever",
+                variant: "danger"
+            });
+            if (!ok) return;
+            try {
+                await adminFetch(`/admin/api/projects/${encodeURIComponent(delBtn.dataset.id)}`, {
+                    method: "DELETE",
+                    button: delBtn,
+                    loadingText: ""
+                });
+                showToast("Project permanently deleted.");
+                await loadProjects(false);
+            } catch (err) { showToast(err.message, "error"); }
+        }
+    });
+});
+</script>
+{% endblock %}

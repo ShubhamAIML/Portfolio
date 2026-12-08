@@ -1,0 +1,441 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Experience{% endblock %}
+{% block page_title %}Experience Management{% endblock %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-ghost btn-sm" id="refreshExpBtn" title="Sync from Google Sheets">
+    <i class="fas fa-rotate"></i> <span class="topbar-btn-label">Refresh</span>
+</button>
+{% endblock %}
+
+{% block content %}
+<div class="two-col-grid">
+    <div class="panel-card">
+        <div class="panel-header">
+            <div>
+                <div class="panel-title">Work &amp; Research Experience (<span id="expCount">{{ items|length }}</span>)</div>
+                <div class="form-help">Drag cards via <i class="fas fa-grip-vertical"></i> to reorder your resume timeline.</div>
+            </div>
+        </div>
+
+        <div class="save-order-banner" id="saveExpOrderBanner">
+            <div style="display:flex; align-items:center; gap:10px; font-size:13.5px;">
+                <i class="fas fa-arrows-up-down-left-right" style="color:var(--accent-start);"></i>
+                <span>Experience order changed.</span>
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button type="button" class="btn btn-ghost btn-sm" id="discardExpOrderBtn">Reset</button>
+                <button type="button" class="btn btn-primary btn-sm" id="saveExpOrderBannerBtn"><i class="fas fa-check"></i> Save Order</button>
+            </div>
+        </div>
+
+        <div id="expListContainer">
+            {% if needs_hydration %}
+            <div class="skeleton-stack">
+                <div class="skeleton-card"></div>
+                <div class="skeleton-card"></div>
+            </div>
+            {% elif items %}
+            <div class="cms-board" id="expBoard">
+                {% for item in items %}
+                <div class="cms-item-card" data-id="{{ item.id }}" data-exp-id="{{ item.id }}">
+                    <div class="skill-drag-compact">
+                        <button type="button" class="drag-handle" title="Drag to reorder"><i class="fas fa-grip-vertical"></i></button>
+                        <span class="order-pill">#<span class="exp-order-index">{{ loop.index }}</span></span>
+                    </div>
+
+                    <div class="cms-item-icon">
+                        <i class="fas fa-briefcase"></i>
+                    </div>
+
+                    <div class="cms-item-body">
+                        <div class="cms-item-head">
+                            <h3>{{ item.job_title }}</h3>
+                            <span class="badge badge-{{ item.status }}">{{ item.status }}</span>
+                            {% if item.is_current %}
+                            <span class="badge badge-connected">Current</span>
+                            {% endif %}
+                        </div>
+                        <div class="cms-item-sub">
+                            <span><i class="fas fa-building"></i> {{ item.company_name }}</span>
+                            <span><i class="fas fa-calendar"></i> {{ item.start_date }} – {{ 'Present' if item.is_current else item.end_date }}</span>
+                            {% if item.location %}<span><i class="fas fa-location-dot"></i> {{ item.location }}</span>{% endif %}
+                            {% if item.employment_type %}<span><i class="fas fa-clock"></i> {{ item.employment_type }}</span>{% endif %}
+                        </div>
+                        {% if item.description %}
+                        <p class="cms-item-desc">{{ item.description }}</p>
+                        {% endif %}
+                        {% if item.technologies %}
+                        <div class="cms-item-tags">
+                            {% for t in item.technologies[:5] %}
+                            <span class="tech-mini-pill">{{ t }}</span>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="action-group">
+                        <button type="button" class="btn btn-secondary btn-sm edit-exp-btn" data-item='{{ item|tojson }}'>
+                            <i class="fas fa-pen"></i> <span class="skill-edit-label">Edit</span>
+                        </button>
+                        {% if item.status == 'archived' %}
+                        <button type="button" class="btn btn-success btn-sm restore-exp-btn" data-id="{{ item.id }}" title="Restore">
+                            <i class="fas fa-rotate-left"></i>
+                        </button>
+                        {% else %}
+                        <button type="button" class="btn btn-warning btn-sm archive-exp-btn" data-id="{{ item.id }}" title="Archive">
+                            <i class="fas fa-box-archive"></i>
+                        </button>
+                        {% endif %}
+                        <button type="button" class="btn btn-danger btn-sm delete-exp-btn" data-id="{{ item.id }}" data-title="{{ item.job_title }}" title="Delete Permanently">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state"><i class="fas fa-briefcase"></i><p>No experience records yet.</p></div>
+            {% endif %}
+        </div>
+    </div>
+
+    <form class="panel-card sticky-preview" id="expForm">
+        <div class="panel-header">
+            <div class="panel-title" id="expFormTitle">Add Experience</div>
+            <button type="button" class="btn btn-ghost btn-sm" id="resetExpBtn" style="display:none;">Cancel</button>
+        </div>
+        <input type="hidden" id="expId">
+        <div class="form-group">
+            <label class="form-label" for="expCompany">Company / Organization *</label>
+            <div class="input-icon-wrap">
+                <i class="fas fa-building"></i>
+                <input type="text" id="expCompany" class="form-input" placeholder="e.g. IIT Ropar" required>
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="expRole">Job Title *</label>
+            <div class="input-icon-wrap">
+                <i class="fas fa-user-tie"></i>
+                <input type="text" id="expRole" class="form-input" placeholder="e.g. AI/ML Engineer" required>
+            </div>
+        </div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="expType">Employment Type</label>
+                <input type="text" id="expType" class="form-input" placeholder="Full-time / Internship">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="expLocation">Location</label>
+                <input type="text" id="expLocation" class="form-input" placeholder="Bangalore / Remote">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="expStart">Start Date</label>
+                <input type="text" id="expStart" class="form-input" placeholder="Jan 2025">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="expEnd">End Date</label>
+                <input type="text" id="expEnd" class="form-input" placeholder="Dec 2025">
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="checkbox-row">
+                <input type="checkbox" id="expCurrent">
+                <span>Currently working here</span>
+            </label>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="expDesc">Description</label>
+            <textarea id="expDesc" class="form-textarea" rows="3" placeholder="Key responsibilities and impact..."></textarea>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="expTech">Technologies Used (comma-separated)</label>
+            <input type="text" id="expTech" class="form-input" placeholder="Python, PyTorch, Flask">
+        </div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="expOrder">Display Order</label>
+                <input type="number" id="expOrder" class="form-input" value="{{ items|length + 1 }}" min="1">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="expStatus">Status</label>
+                <select id="expStatus" class="form-select">
+                    <option value="published">Published</option>
+                    <option value="draft">Draft</option>
+                    <option value="archived">Archived</option>
+                </select>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="expSubmitBtn"><i class="fas fa-floppy-disk"></i> Save Experience</button>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const NEEDS_HYDRATION = {{ 'true' if needs_hydration else 'false' }};
+    const container = document.getElementById("expListContainer");
+    const countEl = document.getElementById("expCount");
+    const form = document.getElementById("expForm");
+    const submitBtn = document.getElementById("expSubmitBtn");
+    const resetBtn = document.getElementById("resetExpBtn");
+    const refreshBtn = document.getElementById("refreshExpBtn");
+    const currentCb = document.getElementById("expCurrent");
+    const endInput = document.getElementById("expEnd");
+    const saveOrderBanner = document.getElementById("saveExpOrderBanner");
+    const saveOrderBannerBtn = document.getElementById("saveExpOrderBannerBtn");
+    const discardOrderBtn = document.getElementById("discardExpOrderBtn");
+    let itemsCache = {{ items|tojson }};
+    let isSavingOrder = false;
+
+    function refreshNumbers() {
+        const board = document.getElementById("expBoard");
+        if (!board) return;
+        board.querySelectorAll(".cms-item-card").forEach((c, idx) => {
+            const el = c.querySelector(".exp-order-index");
+            if (el) el.textContent = idx + 1;
+        });
+    }
+
+    async function persistOrder(autoSaved = false) {
+        const board = document.getElementById("expBoard");
+        if (!board || isSavingOrder) return;
+        const orderedIds = Array.from(board.querySelectorAll(".cms-item-card")).map(c => c.dataset.id);
+        if (!orderedIds.length) return;
+        isSavingOrder = true;
+        try {
+            await adminFetch("/admin/api/experience/reorder", {
+                method: "POST",
+                button: saveOrderBannerBtn,
+                loadingText: "Saving...",
+                body: JSON.stringify({ ordered_ids: orderedIds })
+            });
+            if (board.__sortableController) board.__sortableController.markSaved();
+            else if (saveOrderBanner) saveOrderBanner.classList.remove("visible");
+            showToast(autoSaved ? "Experience order updated!" : "Experience order saved!");
+        } catch (err) {
+            if (saveOrderBanner) saveOrderBanner.classList.add("visible");
+            showToast(err.message, "error");
+        } finally {
+            isSavingOrder = false;
+        }
+    }
+
+    function wireBoard() {
+        const board = document.getElementById("expBoard");
+        if (board && window.initSortableBoard) {
+            board.querySelectorAll(".cms-item-card").forEach(c => { c.dataset.id = c.dataset.id || c.dataset.expId; });
+            window.initSortableBoard({
+                board,
+                banner: saveOrderBanner,
+                itemSelector: ".cms-item-card",
+                handleSelector: ".drag-handle",
+                placeholderText: "Drop experience here",
+                onOrderVisualUpdate: refreshNumbers
+            });
+        }
+    }
+
+    function renderItems(items) {
+        itemsCache = items || [];
+        if (countEl) countEl.textContent = itemsCache.length;
+        if (saveOrderBanner) saveOrderBanner.classList.remove("visible");
+        if (!itemsCache.length) {
+            container.innerHTML = '<div class="empty-state"><i class="fas fa-briefcase"></i><p>No experience records yet.</p></div>';
+            return;
+        }
+        const cards = itemsCache.map((item, idx) => {
+            const safeJson = escapeHtml(JSON.stringify(item));
+            const techs = (item.technologies || []).slice(0, 5).map(t => `<span class="tech-mini-pill">${escapeHtml(t)}</span>`).join("");
+            const archiveBtn = item.status === "archived"
+                ? `<button type="button" class="btn btn-success btn-sm restore-exp-btn" data-id="${escapeHtml(item.id)}" title="Restore"><i class="fas fa-rotate-left"></i></button>`
+                : `<button type="button" class="btn btn-warning btn-sm archive-exp-btn" data-id="${escapeHtml(item.id)}" title="Archive"><i class="fas fa-box-archive"></i></button>`;
+            return `
+            <div class="cms-item-card" data-id="${escapeHtml(item.id)}" data-exp-id="${escapeHtml(item.id)}">
+                <div class="skill-drag-compact">
+                    <button type="button" class="drag-handle" title="Drag to reorder"><i class="fas fa-grip-vertical"></i></button>
+                    <span class="order-pill">#<span class="exp-order-index">${idx + 1}</span></span>
+                </div>
+                <div class="cms-item-icon"><i class="fas fa-briefcase"></i></div>
+                <div class="cms-item-body">
+                    <div class="cms-item-head">
+                        <h3>${escapeHtml(item.job_title)}</h3>
+                        <span class="badge badge-${escapeHtml(item.status)}">${escapeHtml(item.status)}</span>
+                        ${item.is_current ? '<span class="badge badge-connected">Current</span>' : ""}
+                    </div>
+                    <div class="cms-item-sub">
+                        <span><i class="fas fa-building"></i> ${escapeHtml(item.company_name)}</span>
+                        <span><i class="fas fa-calendar"></i> ${escapeHtml(item.start_date || "")} – ${item.is_current ? "Present" : escapeHtml(item.end_date || "")}</span>
+                        ${item.location ? `<span><i class="fas fa-location-dot"></i> ${escapeHtml(item.location)}</span>` : ""}
+                        ${item.employment_type ? `<span><i class="fas fa-clock"></i> ${escapeHtml(item.employment_type)}</span>` : ""}
+                    </div>
+                    ${item.description ? `<p class="cms-item-desc">${escapeHtml(item.description)}</p>` : ""}
+                    ${techs ? `<div class="cms-item-tags">${techs}</div>` : ""}
+                </div>
+                <div class="action-group">
+                    <button type="button" class="btn btn-secondary btn-sm edit-exp-btn" data-item="${safeJson}">
+                        <i class="fas fa-pen"></i> <span class="skill-edit-label">Edit</span>
+                    </button>
+                    ${archiveBtn}
+                    <button type="button" class="btn btn-danger btn-sm delete-exp-btn" data-id="${escapeHtml(item.id)}" data-title="${escapeHtml(item.job_title)}" title="Delete Permanently">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+            </div>`;
+        }).join("");
+        container.innerHTML = `<div class="cms-board" id="expBoard">${cards}</div>`;
+        wireBoard();
+    }
+
+    async function loadExperience(force = false) {
+        if (force || !itemsCache.length) {
+            container.innerHTML = '<div class="skeleton-stack"><div class="skeleton-card"></div><div class="skeleton-card"></div></div>';
+        }
+        try {
+            const res = await adminFetch(`/admin/api/experience?refresh=${force ? "1" : "0"}`, {
+                button: force ? refreshBtn : null,
+                loadingText: ""
+            });
+            showDynamicWarning(res.warning || "");
+            renderItems(res.items || []);
+            if (!document.getElementById("expId").value) {
+                document.getElementById("expOrder").value = (res.items || []).length + 1;
+            }
+        } catch (err) {
+            container.innerHTML = `<div class="empty-state"><i class="fas fa-triangle-exclamation"></i><p>${escapeHtml(err.message)}</p></div>`;
+            showToast(err.message, "error");
+        }
+    }
+
+    wireBoard();
+    if (NEEDS_HYDRATION) loadExperience(false);
+    if (refreshBtn) refreshBtn.addEventListener("click", () => loadExperience(true));
+    if (saveOrderBannerBtn) saveOrderBannerBtn.addEventListener("click", () => persistOrder(false));
+    if (discardOrderBtn) discardOrderBtn.addEventListener("click", () => renderItems(itemsCache));
+
+    currentCb.addEventListener("change", () => {
+        endInput.disabled = currentCb.checked;
+        if (currentCb.checked) endInput.value = "Present";
+    });
+
+    function resetForm() {
+        document.getElementById("expId").value = "";
+        document.getElementById("expFormTitle").textContent = "Add Experience";
+        form.reset();
+        endInput.disabled = false;
+        document.getElementById("expOrder").value = itemsCache.length + 1;
+        resetBtn.style.display = "none";
+    }
+    resetBtn.addEventListener("click", resetForm);
+
+    container.addEventListener("click", async function (e) {
+        const editBtn = e.target.closest(".edit-exp-btn");
+        if (editBtn) {
+            const x = JSON.parse(editBtn.dataset.item);
+            document.getElementById("expId").value = x.id;
+            document.getElementById("expCompany").value = x.company_name;
+            document.getElementById("expRole").value = x.job_title;
+            document.getElementById("expType").value = x.employment_type || "";
+            document.getElementById("expLocation").value = x.location || "";
+            document.getElementById("expStart").value = x.start_date || "";
+            document.getElementById("expEnd").value = x.end_date || "";
+            currentCb.checked = Boolean(x.is_current);
+            endInput.disabled = currentCb.checked;
+            document.getElementById("expDesc").value = x.description || "";
+            document.getElementById("expTech").value = (x.technologies || []).join(", ");
+            document.getElementById("expOrder").value = x.display_order || 1;
+            document.getElementById("expStatus").value = x.status;
+            document.getElementById("expFormTitle").textContent = "Edit Experience";
+            resetBtn.style.display = "inline-flex";
+            scrollToFormAndHighlight(form, document.getElementById("expCompany"));
+            return;
+        }
+
+        const archiveBtn = e.target.closest(".archive-exp-btn");
+        if (archiveBtn) {
+            const ok = await showConfirmModal({
+                title: "Archive Experience?",
+                message: "This experience record will be hidden from your public resume section. You can restore it anytime.",
+                confirmText: "Yes, Archive",
+                variant: "danger"
+            });
+            if (!ok) return;
+            try {
+                await adminFetch(`/admin/api/experience/${encodeURIComponent(archiveBtn.dataset.id)}/archive`, {
+                    method: "POST",
+                    button: archiveBtn,
+                    loadingText: ""
+                });
+                showToast("Experience archived.");
+                await loadExperience(false);
+            } catch (err) { showToast(err.message, "error"); }
+            return;
+        }
+
+        const restoreBtn = e.target.closest(".restore-exp-btn");
+        if (restoreBtn) {
+            try {
+                await adminFetch(`/admin/api/experience/${encodeURIComponent(restoreBtn.dataset.id)}/restore`, {
+                    method: "POST",
+                    button: restoreBtn,
+                    loadingText: ""
+                });
+                showToast("Experience restored.");
+                await loadExperience(false);
+            } catch (err) { showToast(err.message, "error"); }
+            return;
+        }
+
+        const delBtn = e.target.closest(".delete-exp-btn");
+        if (delBtn) {
+            const ok = await showConfirmModal({
+                title: "Delete Experience Permanently?",
+                message: `Permanently delete "${delBtn.dataset.title || "this record"}" from Google Sheets? This cannot be undone.`,
+                confirmText: "Delete Forever",
+                variant: "danger"
+            });
+            if (!ok) return;
+            try {
+                await adminFetch(`/admin/api/experience/${encodeURIComponent(delBtn.dataset.id)}`, {
+                    method: "DELETE",
+                    button: delBtn,
+                    loadingText: ""
+                });
+                showToast("Experience permanently deleted.");
+                await loadExperience(false);
+            } catch (err) { showToast(err.message, "error"); }
+        }
+    });
+
+    form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const id = document.getElementById("expId").value.trim();
+        const payload = {
+            company_name: document.getElementById("expCompany").value.trim(),
+            job_title: document.getElementById("expRole").value.trim(),
+            employment_type: document.getElementById("expType").value.trim(),
+            location: document.getElementById("expLocation").value.trim(),
+            start_date: document.getElementById("expStart").value.trim(),
+            end_date: endInput.value.trim(),
+            is_current: currentCb.checked,
+            description: document.getElementById("expDesc").value.trim(),
+            technologies: document.getElementById("expTech").value.split(",").map(s => s.trim()).filter(Boolean),
+            display_order: parseInt(document.getElementById("expOrder").value || "1", 10),
+            status: document.getElementById("expStatus").value,
+        };
+        try {
+            const res = await adminFetch(id ? `/admin/api/experience/${encodeURIComponent(id)}` : "/admin/api/experience", {
+                method: id ? "PUT" : "POST",
+                button: submitBtn,
+                loadingText: "Saving...",
+                body: JSON.stringify(payload)
+            });
+            showToast(res.message);
+            resetForm();
+            await loadExperience(false);
+        } catch (err) { showToast(err.message, "error"); }
+    });
+});
+</script>
+{% endblock %}

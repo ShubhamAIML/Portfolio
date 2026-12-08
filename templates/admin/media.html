@@ -1,0 +1,675 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Cloudinary Media Library{% endblock %}
+{% block page_title %}Cloudinary Media &amp; Documents{% endblock %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-secondary btn-sm" id="mediaRefreshBtn" title="Refresh Cloudinary list">
+    <i class="fas fa-rotate"></i> <span class="topbar-btn-label">Refresh</span>
+</button>
+<button type="button" class="btn btn-primary btn-sm" id="mediaUploadBtn">
+    <i class="fas fa-cloud-arrow-up"></i> Upload <span class="topbar-btn-label">Photo / PDF / Doc</span>
+</button>
+{% endblock %}
+
+{% block content %}
+<div class="dash-hero">
+    <div>
+        <h2>Cloudinary Media &amp; Document Manager</h2>
+        <p>Photos, PDFs, aur documents ko yahan se manage karein — link copy karein, file replace/update karein, site par directly apply karein, ya permanently delete karein.</p>
+    </div>
+    <div class="dash-hero-actions">
+        <span class="badge {{ 'badge-connected' if has_external_storage else 'badge-error' }}">
+            <i class="fas {{ 'fa-cloud' if has_external_storage else 'fa-circle-exclamation' }}"></i>
+            {{ 'Cloud: ' + cloudinary_cloud_name if has_external_storage else 'Cloudinary Not Configured' }}
+        </span>
+    </div>
+</div>
+
+{% if not has_external_storage %}
+<div class="alert alert-warning">
+    <i class="fas fa-triangle-exclamation"></i>
+    <span>
+        Cloudinary credentials configured nahi hain. <code>.env</code> mein <code>CLOUDINARY_CLOUD_NAME</code>, <code>CLOUDINARY_API_KEY</code>, aur <code>CLOUDINARY_API_SECRET</code> set karein.
+        <a href="{{ url_for('admin.settings_page') }}" style="text-decoration:underline; font-weight:600; margin-left:6px;">Open Settings</a>
+    </span>
+</div>
+{% endif %}
+
+<div class="stats-grid" id="mediaStatsGrid">
+    <div class="stat-card">
+        <div class="stat-label"><span>Total Files</span><span class="stat-icon-well"><i class="fas fa-layer-group"></i></span></div>
+        <div class="stat-value" id="mediaStatTotal">--</div>
+        <div class="stat-sub">Synced from Cloudinary</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label"><span>Photos &amp; Images</span><span class="stat-icon-well" style="color:var(--info);"><i class="fas fa-images"></i></span></div>
+        <div class="stat-value" style="color:var(--info);" id="mediaStatImages">--</div>
+        <div class="stat-sub">PNG, JPG, WebP, SVG</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label"><span>PDFs &amp; Documents</span><span class="stat-icon-well" style="color:var(--warning);"><i class="fas fa-file-pdf"></i></span></div>
+        <div class="stat-value" style="color:var(--warning);" id="mediaStatDocs">--</div>
+        <div class="stat-sub">Resumes, PDFs, Docs</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label"><span>Cloud Storage Used</span><span class="stat-icon-well" style="color:var(--success);"><i class="fas fa-hard-drive"></i></span></div>
+        <div class="stat-value" style="color:var(--success);" id="mediaStatBytes">--</div>
+        <div class="stat-sub">Across listed assets</div>
+    </div>
+</div>
+
+<div class="panel-card">
+    <div class="media-toolbar">
+        <div class="media-filter-tabs" role="tablist" aria-label="Filter Cloudinary assets">
+            <button type="button" class="media-filter-btn active" data-media-filter="all">
+                <i class="fas fa-border-all"></i> All Files
+            </button>
+            <button type="button" class="media-filter-btn" data-media-filter="image">
+                <i class="fas fa-image"></i> Photos
+            </button>
+            <button type="button" class="media-filter-btn" data-media-filter="document">
+                <i class="fas fa-file-pdf"></i> PDFs &amp; Docs
+            </button>
+        </div>
+
+        <div class="media-search-wrap">
+            <i class="fas fa-magnifying-glass"></i>
+            <input type="search" id="mediaSearchInput" class="form-input" placeholder="Search filename, folder, or public_id...">
+        </div>
+    </div>
+
+    <div id="mediaGrid" class="media-grid">
+        <div class="skeleton-stack" style="grid-column: 1 / -1;">
+            <div class="skeleton-row"></div>
+            <div class="skeleton-row"></div>
+            <div class="skeleton-row"></div>
+        </div>
+    </div>
+
+    <div class="media-pagination-bar" id="mediaPagination" style="display:none;">
+        <span class="media-page-info" id="mediaPageInfo">Page 1 of 1</span>
+        <div class="media-page-controls">
+            <button type="button" class="btn btn-secondary btn-sm" id="mediaPrevPage"><i class="fas fa-chevron-left"></i> Prev</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="mediaNextPage">Next <i class="fas fa-chevron-right"></i></button>
+            <button type="button" class="btn btn-primary btn-sm" id="mediaLoadMoreBtn" style="display:none;"><i class="fas fa-cloud-arrow-down"></i> Load More from Cloudinary</button>
+        </div>
+    </div>
+</div>
+
+<!-- Direct Apply Asset Modal -->
+<div class="confirm-modal-backdrop" id="applyAssetModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="applyAssetTitle">
+    <div class="confirm-modal upload-modal">
+        <div class="upload-modal-head">
+            <div class="upload-modal-title-wrap">
+                <div class="upload-modal-badge-icon"><i class="fas fa-wand-magic-sparkles"></i></div>
+                <div>
+                    <h3 id="applyAssetTitle">Direct Update Portfolio</h3>
+                    <p id="applyAssetSubtitle" class="upload-modal-subtitle">Apply this Cloudinary file directly to your site &amp; Google Sheet</p>
+                </div>
+            </div>
+            <button type="button" class="upload-modal-close" id="applyAssetClose" aria-label="Close">&times;</button>
+        </div>
+
+        <form id="applyAssetForm">
+            <input type="hidden" id="applyAssetUrl">
+            <div class="form-group">
+                <label class="form-label" for="applyTargetSelect">Where to Update?</label>
+                <select id="applyTargetSelect" class="form-select"></select>
+            </div>
+            <div class="form-group" id="applyProjectGroup" style="display:none;">
+                <label class="form-label" for="applyProjectSelect">Select Project</label>
+                <select id="applyProjectSelect" class="form-select">
+                    {% for proj in projects %}
+                    <option value="{{ proj.id }}">{{ proj.title }} (#{{ proj.id }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+                <div class="form-label">Selected CDN URL</div>
+                <div class="media-url-pill" id="applyAssetUrlPreview"></div>
+            </div>
+            <div class="confirm-modal-actions" style="margin-top:18px;">
+                <button type="button" class="btn btn-ghost" id="applyAssetCancel">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="applyAssetSubmit">
+                    <i class="fas fa-check"></i> Apply Directly
+                </button>
+            </div>
+        </form>
+    </div>
+    <div id="mediaBootConfig"
+         data-has-cloudinary="{{ 'true' if has_external_storage else 'false' }}"
+         data-projects="{{ projects | tojson | forceescape }}"
+         hidden></div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const bootEl = document.getElementById("mediaBootConfig");
+    const HAS_CLOUDINARY = bootEl ? bootEl.getAttribute("data-has-cloudinary") === "true" : false;
+    let PROJECTS_LIST = [];
+    try {
+        PROJECTS_LIST = JSON.parse((bootEl && bootEl.getAttribute("data-projects")) || "[]");
+    } catch (_) {
+        PROJECTS_LIST = [];
+    }
+    const gridEl = document.getElementById("mediaGrid");
+    const searchEl = document.getElementById("mediaSearchInput");
+    const refreshBtn = document.getElementById("mediaRefreshBtn");
+    const uploadBtn = document.getElementById("mediaUploadBtn");
+    if (!HAS_CLOUDINARY && uploadBtn) uploadBtn.disabled = true;
+    const filterBtns = Array.from(document.querySelectorAll("[data-media-filter]"));
+    const mediaPagerEl = document.getElementById("mediaPagination");
+    const mediaPageInfoEl = document.getElementById("mediaPageInfo");
+    const mediaPrevBtn = document.getElementById("mediaPrevPage");
+    const mediaNextBtn = document.getElementById("mediaNextPage");
+    const mediaLoadMoreBtn = document.getElementById("mediaLoadMoreBtn");
+
+    const statTotal = document.getElementById("mediaStatTotal");
+    const statImages = document.getElementById("mediaStatImages");
+    const statDocs = document.getElementById("mediaStatDocs");
+    const statBytes = document.getElementById("mediaStatBytes");
+
+    // Apply modal refs
+    const applyBackdrop = document.getElementById("applyAssetModalBackdrop");
+    const applyClose = document.getElementById("applyAssetClose");
+    const applyCancel = document.getElementById("applyAssetCancel");
+    const applyForm = document.getElementById("applyAssetForm");
+    const applyUrlInput = document.getElementById("applyAssetUrl");
+    const applyUrlPreview = document.getElementById("applyAssetUrlPreview");
+    const applyTargetSelect = document.getElementById("applyTargetSelect");
+    const applyProjectGroup = document.getElementById("applyProjectGroup");
+    const applyProjectSelect = document.getElementById("applyProjectSelect");
+    const applySubmitBtn = document.getElementById("applyAssetSubmit");
+
+    const PAGE_SIZE = 24;
+    let allAssets = [];
+    let currentFilter = "all";
+    let currentPage = 1;
+    let nextCursors = { image: "", raw: "" };
+    let hasMoreCloud = false;
+
+    function formatSize(bytes) {
+        const val = Number(bytes || 0);
+        if (val < 1024) return `${val} B`;
+        if (val < 1024 * 1024) return `${(val / 1024).toFixed(1)} KB`;
+        return `${(val / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function formatDate(isoStr) {
+        if (!isoStr) return "Recently";
+        const d = new Date(isoStr);
+        if (Number.isNaN(d.getTime())) return isoStr.slice(0, 10);
+        return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+    }
+
+    async function copyToClipboard(text) {
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(text);
+                return true;
+            }
+        } catch (_) {}
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try { ok = document.execCommand("copy"); } catch (_) {}
+        ta.remove();
+        return ok;
+    }
+
+    function updateStats(stats) {
+        const st = stats || {
+            total: allAssets.length,
+            images: allAssets.filter(a => a.kind === "image").length,
+            documents: allAssets.filter(a => a.kind === "document").length,
+            total_bytes: allAssets.reduce((acc, a) => acc + Number(a.bytes || 0), 0)
+        };
+        if (statTotal) statTotal.textContent = String(st.total ?? 0);
+        if (statImages) statImages.textContent = String(st.images ?? 0);
+        if (statDocs) statDocs.textContent = String(st.documents ?? 0);
+        if (statBytes) statBytes.textContent = formatSize(st.total_bytes || 0);
+    }
+
+    function docIconClass(fmt) {
+        const f = String(fmt || "").toLowerCase();
+        if (f === "pdf") return "fas fa-file-pdf";
+        if (f === "doc" || f === "docx") return "fas fa-file-word";
+        if (f === "csv" || f === "xlsx") return "fas fa-file-csv";
+        if (f === "zip") return "fas fa-file-zipper";
+        return "fas fa-file-lines";
+    }
+
+    function getFilteredAssets() {
+        const q = (searchEl ? searchEl.value : "").trim().toLowerCase();
+        return allAssets.filter(item => {
+            if (currentFilter !== "all" && item.kind !== currentFilter) return false;
+            if (!q) return true;
+            const hay = `${item.filename} ${item.folder} ${item.public_id} ${item.format}`.toLowerCase();
+            return hay.includes(q);
+        });
+    }
+
+    function renderGrid() {
+        const filtered = getFilteredAssets();
+
+        if (!HAS_CLOUDINARY) {
+            if (mediaPagerEl) mediaPagerEl.style.display = "none";
+            gridEl.innerHTML = `<div class="media-empty">
+                <i class="fas fa-cloud"></i>
+                <h3>Cloudinary Credentials Missing</h3>
+                <p>Configure your Cloudinary API keys in <code>.env</code> to manage photos &amp; documents.</p>
+            </div>`;
+            return;
+        }
+
+        if (!filtered.length) {
+            if (mediaPagerEl) {
+                if (hasMoreCloud) {
+                    mediaPagerEl.style.display = "flex";
+                    if (mediaPageInfoEl) mediaPageInfoEl.textContent = "No match in loaded items — load more from Cloudinary";
+                    if (mediaPrevBtn) mediaPrevBtn.disabled = true;
+                    if (mediaNextBtn) mediaNextBtn.disabled = true;
+                    if (mediaLoadMoreBtn) mediaLoadMoreBtn.style.display = "inline-flex";
+                } else {
+                    mediaPagerEl.style.display = "none";
+                }
+            }
+            gridEl.innerHTML = `<div class="media-empty">
+                <i class="fas fa-photo-film"></i>
+                <h3>No matching files found</h3>
+                <p>Upload a new Photo, PDF, or Document or clear the filter/search.</p>
+            </div>`;
+            return;
+        }
+
+        const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+        if (currentPage > totalPages) currentPage = totalPages;
+        if (currentPage < 1) currentPage = 1;
+        const startIdx = (currentPage - 1) * PAGE_SIZE;
+        const pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+
+        gridEl.innerHTML = pageItems.map(asset => {
+            const isDoc = asset.kind === "document";
+            const fmtUpper = window.escapeHtml((asset.format || asset.resource_type || "FILE").toUpperCase());
+            const dims = (!isDoc && asset.width && asset.height) ? `${asset.width}x${asset.height}` : "";
+            const previewHtml = isDoc
+                ? `<div class="media-doc-placeholder ${asset.format === 'pdf' ? 'is-pdf' : ''}">
+                        <i class="${docIconClass(asset.format)}"></i>
+                        <span>${fmtUpper} Document</span>
+                   </div>`
+                : `<img src="${window.escapeHtml(asset.url)}" alt="${window.escapeHtml(asset.filename)}" loading="lazy">`;
+
+            return `
+            <article class="media-card" data-public-id="${window.escapeHtml(asset.public_id)}" data-resource-type="${window.escapeHtml(asset.resource_type)}">
+                <div class="media-thumb-box">
+                    ${previewHtml}
+                    <span class="media-format-badge ${isDoc ? 'is-doc' : 'is-img'}">${fmtUpper}</span>
+                    <a href="${window.escapeHtml(asset.url)}" target="_blank" rel="noopener noreferrer" class="media-open-fab" title="Open file in new tab">
+                        <i class="fas fa-arrow-up-right-from-square"></i>
+                    </a>
+                </div>
+                <div class="media-card-body">
+                    <h4 class="media-filename" title="${window.escapeHtml(asset.public_id)}">${window.escapeHtml(asset.filename)}</h4>
+                    <div class="media-meta-row">
+                        <span><i class="fas fa-weight-hanging"></i> ${formatSize(asset.bytes)}</span>
+                        ${dims ? `<span><i class="fas fa-expand"></i> ${dims}</span>` : ""}
+                        <span><i class="fas fa-calendar"></i> ${formatDate(asset.created_at)}</span>
+                    </div>
+                    <div class="media-pid" title="${window.escapeHtml(asset.public_id)}">
+                        <i class="fas fa-folder-open"></i> ${window.escapeHtml(asset.public_id)}
+                    </div>
+                    <div class="media-actions-row">
+                        <button type="button" class="btn btn-secondary btn-sm" data-media-act="copy" data-url="${window.escapeHtml(asset.url)}" title="Copy CDN link">
+                            <i class="fas fa-copy"></i> Copy Link
+                        </button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-media-act="replace" title="Upload replacement file keeping same Public ID">
+                            <i class="fas fa-arrows-rotate"></i> Replace
+                        </button>
+                        ${!isDoc && (asset.format || "").toLowerCase() !== "svg" ? `<button type="button" class="btn btn-secondary btn-sm" data-media-act="compress" title="Convert format, compress size &amp; overwrite in-place">
+                            <i class="fas fa-compress"></i> Compress
+                        </button>` : ""}
+                        <button type="button" class="btn btn-primary btn-sm" data-media-act="apply" data-kind="${asset.kind}" data-url="${window.escapeHtml(asset.url)}" title="Apply directly to Profile or Project">
+                            <i class="fas fa-wand-magic-sparkles"></i> Direct Update
+                        </button>
+                        <button type="button" class="btn btn-danger btn-sm" data-media-act="delete" title="Delete permanently from Cloudinary">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            </article>`;
+        }).join("");
+
+        if (mediaPagerEl) {
+            const showPager = totalPages > 1 || hasMoreCloud;
+            mediaPagerEl.style.display = showPager ? "flex" : "none";
+            if (mediaPageInfoEl) {
+                const showingEnd = Math.min(startIdx + pageItems.length, filtered.length);
+                mediaPageInfoEl.textContent = `Showing ${startIdx + 1}-${showingEnd} of ${filtered.length}${hasMoreCloud ? "+" : ""} (Page ${currentPage} of ${totalPages})`;
+            }
+            if (mediaPrevBtn) mediaPrevBtn.disabled = currentPage <= 1;
+            if (mediaNextBtn) mediaNextBtn.disabled = currentPage >= totalPages && !hasMoreCloud;
+            if (mediaLoadMoreBtn) mediaLoadMoreBtn.style.display = hasMoreCloud ? "inline-flex" : "none";
+        }
+    }
+
+    function mergeAssets(existing, incoming) {
+        const seen = new Set(existing.map(a => `${a.resource_type}:${a.public_id}`));
+        const merged = existing.slice();
+        (incoming || []).forEach(item => {
+            const key = `${item.resource_type}:${item.public_id}`;
+            if (!seen.has(key)) {
+                seen.add(key);
+                merged.push(item);
+            }
+        });
+        return merged;
+    }
+
+    async function loadAssets(buttonEl, appendMore) {
+        if (!HAS_CLOUDINARY) {
+            updateStats({ total: 0, images: 0, documents: 0, total_bytes: 0 });
+            renderGrid();
+            return;
+        }
+        try {
+            const params = new URLSearchParams({ resource_type: "all", max_results: "100" });
+            if (appendMore) {
+                if (nextCursors.image) params.set("image_cursor", nextCursors.image);
+                if (nextCursors.raw) params.set("raw_cursor", nextCursors.raw);
+            } else {
+                currentPage = 1;
+            }
+            const res = await window.adminFetch(`/admin/api/cloudinary/assets?${params.toString()}`, {
+                button: buttonEl || null,
+                loadingText: appendMore ? "Loading..." : "Syncing..."
+            });
+            const incoming = res.assets || [];
+            allAssets = appendMore ? mergeAssets(allAssets, incoming) : incoming;
+            nextCursors = Object.assign({ image: "", raw: "" }, res.next_cursors || {});
+            hasMoreCloud = Boolean(res.has_more);
+            updateStats(appendMore ? null : res.stats);
+            renderGrid();
+        } catch (err) {
+            window.showToast(err.message || "Failed to load Cloudinary assets.", "error");
+            if (!appendMore) {
+                if (mediaPagerEl) mediaPagerEl.style.display = "none";
+                gridEl.innerHTML = `<div class="media-empty">
+                    <i class="fas fa-triangle-exclamation"></i>
+                    <h3>Unable to Load Cloudinary Assets</h3>
+                    <p>${window.escapeHtml(err.message || "Please verify your Cloudinary API credentials.")}</p>
+                </div>`;
+            }
+        }
+    }
+
+    function openApplyModal(url, kind) {
+        applyUrlInput.value = url;
+        applyUrlPreview.textContent = url;
+
+        const isDoc = kind === "document";
+        const options = isDoc
+            ? [
+                { value: "resume_pdf", label: "Portfolio Resume / CV PDF (Profile)", needsProject: false },
+                { value: "project_docs", label: "Project Documentation URL", needsProject: true }
+            ]
+            : [
+                { value: "profile_image", label: "Hero Profile Photo (Profile)", needsProject: false },
+                { value: "project_thumbnail", label: "Project Cover Thumbnail", needsProject: true },
+                { value: "project_screenshot", label: "Add to Project Screenshots", needsProject: true }
+            ];
+
+        applyTargetSelect.innerHTML = options.map(o =>
+            `<option value="${o.value}" data-needs-project="${o.needsProject ? '1' : '0'}">${o.label}</option>`
+        ).join("");
+        syncProjectSelectVisibility();
+        applyBackdrop.classList.add("open");
+    }
+
+    function syncProjectSelectVisibility() {
+        const selected = applyTargetSelect.options[applyTargetSelect.selectedIndex];
+        const needsProj = selected && selected.getAttribute("data-needs-project") === "1";
+        applyProjectGroup.style.display = needsProj ? "block" : "none";
+    }
+
+    function closeApplyModal() {
+        applyBackdrop.classList.remove("open");
+    }
+
+    if (applyTargetSelect) applyTargetSelect.addEventListener("change", syncProjectSelectVisibility);
+    if (applyClose) applyClose.addEventListener("click", closeApplyModal);
+    if (applyCancel) applyCancel.addEventListener("click", closeApplyModal);
+    if (applyBackdrop) {
+        applyBackdrop.addEventListener("click", (e) => {
+            if (e.target === applyBackdrop) closeApplyModal();
+        });
+    }
+
+    if (applyForm) {
+        applyForm.addEventListener("submit", async function (e) {
+            e.preventDefault();
+            const target = applyTargetSelect.value;
+            const selected = applyTargetSelect.options[applyTargetSelect.selectedIndex];
+            const needsProj = selected && selected.getAttribute("data-needs-project") === "1";
+            if (needsProj && (!applyProjectSelect || !applyProjectSelect.value)) {
+                window.showToast("Please create or select a project first.", "error");
+                return;
+            }
+            try {
+                const res = await window.adminFetch("/admin/api/cloudinary/apply", {
+                    method: "POST",
+                    button: applySubmitBtn,
+                    loadingText: "Updating...",
+                    body: JSON.stringify({
+                        target: target,
+                        url: applyUrlInput.value,
+                        project_id: needsProj ? applyProjectSelect.value : ""
+                    })
+                });
+                window.showToast(res.message || "Portfolio updated!", "success");
+                closeApplyModal();
+            } catch (err) {
+                window.showToast(err.message || "Direct update failed.", "error");
+            }
+        });
+    }
+
+    filterBtns.forEach(btn => {
+        btn.addEventListener("click", function () {
+            currentFilter = this.getAttribute("data-media-filter") || "all";
+            currentPage = 1;
+            filterBtns.forEach(b => b.classList.toggle("active", b === this));
+            renderGrid();
+        });
+    });
+
+    if (searchEl) {
+        searchEl.addEventListener("input", () => {
+            currentPage = 1;
+            renderGrid();
+        });
+    }
+    if (refreshBtn) refreshBtn.addEventListener("click", () => loadAssets(refreshBtn, false));
+    if (mediaPrevBtn) {
+        mediaPrevBtn.addEventListener("click", () => {
+            if (currentPage > 1) {
+                currentPage -= 1;
+                renderGrid();
+            }
+        });
+    }
+    if (mediaNextBtn) {
+        mediaNextBtn.addEventListener("click", async () => {
+            const totalPages = Math.max(1, Math.ceil(getFilteredAssets().length / PAGE_SIZE));
+            if (currentPage < totalPages) {
+                currentPage += 1;
+                renderGrid();
+            } else if (hasMoreCloud) {
+                await loadAssets(mediaNextBtn, true);
+                currentPage += 1;
+                renderGrid();
+            }
+        });
+    }
+    if (mediaLoadMoreBtn) {
+        mediaLoadMoreBtn.addEventListener("click", () => {
+            if (hasMoreCloud) loadAssets(mediaLoadMoreBtn, true);
+        });
+    }
+
+    if (uploadBtn) {
+        uploadBtn.addEventListener("click", function () {
+            window.openUploadModal({
+                title: "Upload Photo, PDF, or Document",
+                subtitle: "Drag & drop or browse images (PNG/JPG/WebP/SVG) or docs (PDF/DOCX/TXT/CSV/ZIP, max 5 MB)",
+                accept: "image/*,.pdf,.doc,.docx,.txt,.csv,.zip,.md,.json",
+                multiple: true,
+                enableMediaLibrary: false,
+                endpoint: "/admin/api/cloudinary/assets/upload",
+                fieldName: "file",
+                onUploaded: async (results) => {
+                    window.showToast(`${results.length} file(s) uploaded to Cloudinary!`, "success");
+                    await loadAssets();
+                }
+            });
+        });
+    }
+
+    gridEl.addEventListener("click", async function (e) {
+        const btn = e.target.closest("[data-media-act]");
+        if (!btn) return;
+        const card = btn.closest(".media-card");
+        if (!card) return;
+        const action = btn.getAttribute("data-media-act");
+        const publicId = card.getAttribute("data-public-id") || "";
+        const resourceType = card.getAttribute("data-resource-type") || "image";
+        const assetObj = allAssets.find(a => a.public_id === publicId && a.resource_type === resourceType);
+
+        if (action === "copy") {
+            const url = btn.getAttribute("data-url") || (assetObj && assetObj.url) || "";
+            const ok = await copyToClipboard(url);
+            window.showToast(ok ? "Cloudinary CDN link copied!" : "Copy failed — open link manually.", ok ? "success" : "error");
+            return;
+        }
+
+        if (action === "apply") {
+            const url = btn.getAttribute("data-url") || (assetObj && assetObj.url) || "";
+            const kind = btn.getAttribute("data-kind") || (assetObj && assetObj.kind) || "image";
+            openApplyModal(url, kind);
+            return;
+        }
+
+        if (action === "replace") {
+            const isDoc = assetObj ? assetObj.kind === "document" : resourceType === "raw";
+            window.openUploadModal({
+                title: `Replace "${assetObj ? assetObj.filename : publicId}"`,
+                subtitle: "Overwrites the exact Cloudinary file in-place & purges CDN cache",
+                accept: isDoc ? ".pdf,.doc,.docx,.txt,.csv,.zip,.md,.json" : "image/*",
+                multiple: false,
+                enableMediaLibrary: false,
+                endpoint: "/admin/api/cloudinary/assets/replace",
+                fieldName: "file",
+                extraFields: { public_id: publicId, resource_type: resourceType },
+                onUploaded: async (results) => {
+                    const updated = results && results[0] && results[0].asset;
+                    window.showToast(
+                        updated ? `Replaced "${publicId}" on Cloudinary CDN!` : "Asset updated!",
+                        "success"
+                    );
+                    await loadAssets();
+                }
+            });
+            return;
+        }
+
+        if (action === "compress") {
+            const rawSrc = (assetObj && (assetObj.secure_url || assetObj.url)) || "";
+            if (!rawSrc) {
+                window.showToast("Image URL not found.", "error");
+                return;
+            }
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Loading...';
+            try {
+                let resp = await fetch(rawSrc, { mode: "cors" });
+                if (!resp.ok && assetObj && assetObj.url && assetObj.url !== rawSrc) {
+                    resp = await fetch(assetObj.url, { mode: "cors" });
+                }
+                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                const blob = await resp.blob();
+                const fileObj = new File([blob], (assetObj && assetObj.filename) || "image.png", {
+                    type: blob.type || "image/png"
+                });
+                window.openUploadModal({
+                    title: `Compress & Replace "${assetObj ? assetObj.filename : publicId}"`,
+                    subtitle: "Convert to WebP/JPEG/PNG, reduce size, zoom inspect & overwrite on Cloudinary",
+                    accept: "image/*",
+                    multiple: false,
+                    enableMediaLibrary: false,
+                    initialFiles: [fileObj],
+                    openConverter: true,
+                    endpoint: "/admin/api/cloudinary/assets/replace",
+                    fieldName: "file",
+                    extraFields: { public_id: publicId, resource_type: resourceType },
+                    onUploaded: async (results) => {
+                        const updated = results && results[0] && results[0].asset;
+                        window.showToast(
+                            updated ? `Compressed & replaced "${publicId}" on Cloudinary CDN!` : "Asset compressed & updated!",
+                            "success"
+                        );
+                        await loadAssets();
+                    }
+                });
+            } catch (err) {
+                window.showToast(`Could not load image for compression (${err.message || "fetch failed"}).`, "error");
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
+            return;
+        }
+
+        if (action === "delete") {
+            const ok = await window.showConfirmModal({
+                title: "Delete from Cloudinary?",
+                message: `"${assetObj ? assetObj.filename : publicId}" Cloudinary se permanently delete ho jayega. Agar yeh file site par use ho rahi hai to link toot sakta hai.`,
+                confirmText: "Delete Permanently"
+            });
+            if (!ok) return;
+            try {
+                await window.adminFetch("/admin/api/cloudinary/assets/delete", {
+                    method: "POST",
+                    button: btn,
+                    loadingText: "",
+                    body: JSON.stringify({ public_id: publicId, resource_type: resourceType })
+                });
+                allAssets = allAssets.filter(a => !(a.public_id === publicId && a.resource_type === resourceType));
+                updateStats();
+                renderGrid();
+                window.showToast("Deleted permanently from Cloudinary!", "success");
+            } catch (err) {
+                window.showToast(err.message || "Delete failed.", "error");
+            }
+        }
+    });
+
+    // Ensure PROJECTS_LIST dropdown has fallback if cached list was initially empty
+    if (applyProjectSelect && (!PROJECTS_LIST || !PROJECTS_LIST.length)) {
+        window.adminFetch("/admin/api/projects").then(res => {
+            const projs = res.projects || [];
+            applyProjectSelect.innerHTML = projs.map(p =>
+                `<option value="${window.escapeHtml(p.id)}">${window.escapeHtml(p.title)} (#${window.escapeHtml(p.id)})</option>`
+            ).join("");
+        }).catch(() => {});
+    }
+
+    loadAssets();
+});
+</script>
+{% endblock %}

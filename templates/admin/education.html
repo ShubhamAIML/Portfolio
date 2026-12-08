@@ -1,0 +1,415 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Education{% endblock %}
+{% block page_title %}Education Management{% endblock %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-ghost btn-sm" id="refreshEduBtn" title="Sync from Google Sheets">
+    <i class="fas fa-rotate"></i> <span class="topbar-btn-label">Refresh</span>
+</button>
+{% endblock %}
+
+{% block content %}
+<div class="two-col-grid">
+    <div class="panel-card">
+        <div class="panel-header">
+            <div>
+                <div class="panel-title">Academic Qualifications (<span id="eduCount">{{ items|length }}</span>)</div>
+                <div class="form-help">Drag cards via <i class="fas fa-grip-vertical"></i> to reorder how Education appears on your resume.</div>
+            </div>
+        </div>
+
+        <div class="save-order-banner" id="saveEduOrderBanner">
+            <div style="display:flex; align-items:center; gap:10px; font-size:13.5px;">
+                <i class="fas fa-arrows-up-down-left-right" style="color:var(--accent-start);"></i>
+                <span>Education order changed.</span>
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button type="button" class="btn btn-ghost btn-sm" id="discardEduOrderBtn">Reset</button>
+                <button type="button" class="btn btn-primary btn-sm" id="saveEduOrderBannerBtn"><i class="fas fa-check"></i> Save Order</button>
+            </div>
+        </div>
+
+        <div id="eduListContainer">
+            {% if needs_hydration %}
+            <div class="skeleton-stack">
+                <div class="skeleton-card"></div>
+                <div class="skeleton-card"></div>
+            </div>
+            {% elif items %}
+            <div class="cms-board" id="eduBoard">
+                {% for item in items %}
+                <div class="cms-item-card" data-id="{{ item.id }}">
+                    <div class="skill-drag-compact">
+                        <button type="button" class="drag-handle" title="Drag to reorder"><i class="fas fa-grip-vertical"></i></button>
+                        <span class="order-pill">#<span class="edu-order-index">{{ loop.index }}</span></span>
+                    </div>
+
+                    <div class="cms-item-icon">
+                        <i class="fas fa-graduation-cap"></i>
+                    </div>
+
+                    <div class="cms-item-body">
+                        <div class="cms-item-head">
+                            <h3>{{ item.degree }}</h3>
+                            <span class="badge badge-{{ item.status }}">{{ item.status }}</span>
+                            {% if item.grade_or_score %}
+                            <span class="badge badge-neutral">{{ item.grade_or_score }}</span>
+                            {% endif %}
+                        </div>
+                        <div class="cms-item-sub">
+                            <span><i class="fas fa-university"></i> {{ item.institution }}</span>
+                            {% if item.field_of_study %}<span><i class="fas fa-book-open"></i> {{ item.field_of_study }}</span>{% endif %}
+                            {% if item.start_date or item.end_date %}
+                            <span><i class="fas fa-calendar"></i> {{ item.start_date }}{% if item.end_date %} – {{ item.end_date }}{% endif %}</span>
+                            {% endif %}
+                        </div>
+                        {% if item.description %}
+                        <p class="cms-item-desc">{{ item.description }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div class="action-group">
+                        <button type="button" class="btn btn-secondary btn-sm edit-edu-btn" data-item='{{ item|tojson }}'>
+                            <i class="fas fa-pen"></i> <span class="skill-edit-label">Edit</span>
+                        </button>
+                        {% if item.status == 'archived' %}
+                        <button type="button" class="btn btn-success btn-sm restore-edu-btn" data-id="{{ item.id }}" title="Restore">
+                            <i class="fas fa-rotate-left"></i>
+                        </button>
+                        {% else %}
+                        <button type="button" class="btn btn-warning btn-sm archive-edu-btn" data-id="{{ item.id }}" title="Archive">
+                            <i class="fas fa-box-archive"></i>
+                        </button>
+                        {% endif %}
+                        <button type="button" class="btn btn-danger btn-sm delete-edu-btn" data-id="{{ item.id }}" data-title="{{ item.degree }}" title="Delete Permanently">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state"><i class="fas fa-graduation-cap"></i><p>No education records yet. Add your first qualification on the right.</p></div>
+            {% endif %}
+        </div>
+    </div>
+
+    <form class="panel-card sticky-preview" id="eduForm">
+        <div class="panel-header">
+            <div class="panel-title" id="eduFormTitle">Add Education</div>
+            <button type="button" class="btn btn-ghost btn-sm" id="resetEduBtn" style="display:none;">Cancel</button>
+        </div>
+        <input type="hidden" id="eduId">
+        <div class="form-group">
+            <label class="form-label" for="eduDegree">Degree / Program *</label>
+            <div class="input-icon-wrap">
+                <i class="fas fa-graduation-cap"></i>
+                <input type="text" id="eduDegree" class="form-input" placeholder="e.g. Major in Artificial Intelligence" required>
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="eduInstitution">Institution / University *</label>
+            <div class="input-icon-wrap">
+                <i class="fas fa-university"></i>
+                <input type="text" id="eduInstitution" class="form-input" placeholder="e.g. Indian Institute of Technology, Ropar" required>
+            </div>
+        </div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="eduField">Field of Study</label>
+                <input type="text" id="eduField" class="form-input" placeholder="AI &amp; Machine Learning / Physics">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="eduGrade">CGPA / Percentage</label>
+                <input type="text" id="eduGrade" class="form-input" placeholder="e.g. 8.9 CGPA / 84%">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="eduStart">Start Year / Date</label>
+                <input type="text" id="eduStart" class="form-input" placeholder="2024">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="eduEnd">End Year / Date</label>
+                <input type="text" id="eduEnd" class="form-input" placeholder="2025 or Present">
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="eduDesc">Highlights &amp; Coursework</label>
+            <textarea id="eduDesc" class="form-textarea" rows="3" placeholder="Key coursework, research, or academic highlights..."></textarea>
+        </div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="eduOrder">Display Order</label>
+                <input type="number" id="eduOrder" class="form-input" value="{{ items|length + 1 }}" min="1">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="eduStatus">Status</label>
+                <select id="eduStatus" class="form-select">
+                    <option value="published">Published</option>
+                    <option value="draft">Draft</option>
+                    <option value="archived">Archived</option>
+                </select>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="eduSubmitBtn"><i class="fas fa-floppy-disk"></i> Save Education</button>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const NEEDS_HYDRATION = {{ 'true' if needs_hydration else 'false' }};
+    const container = document.getElementById("eduListContainer");
+    const countEl = document.getElementById("eduCount");
+    const form = document.getElementById("eduForm");
+    const submitBtn = document.getElementById("eduSubmitBtn");
+    const resetBtn = document.getElementById("resetEduBtn");
+    const refreshBtn = document.getElementById("refreshEduBtn");
+    const saveOrderBanner = document.getElementById("saveEduOrderBanner");
+    const saveOrderBannerBtn = document.getElementById("saveEduOrderBannerBtn");
+    const discardOrderBtn = document.getElementById("discardEduOrderBtn");
+    let itemsCache = {{ items|tojson }};
+
+    function refreshNumbers() {
+        const board = document.getElementById("eduBoard");
+        if (!board) return;
+        board.querySelectorAll(".cms-item-card").forEach((c, idx) => {
+            const el = c.querySelector(".edu-order-index");
+            if (el) el.textContent = idx + 1;
+        });
+    }
+
+    async function persistOrder(autoSaved = false) {
+        const board = document.getElementById("eduBoard");
+        if (!board) return;
+        const orderedIds = Array.from(board.querySelectorAll(".cms-item-card")).map((c) => c.dataset.id);
+        try {
+            await adminFetch("/admin/api/education/reorder", {
+                method: "POST",
+                button: saveOrderBannerBtn,
+                loadingText: "Saving...",
+                body: JSON.stringify({ ordered_ids: orderedIds })
+            });
+            if (board.__sortableController) board.__sortableController.markSaved();
+            else if (saveOrderBanner) saveOrderBanner.classList.remove("visible");
+            showToast(autoSaved ? "Education order updated." : "Education order saved.");
+        } catch (err) {
+            showToast(err.message, "error");
+        }
+    }
+
+    function wireBoard() {
+        const board = document.getElementById("eduBoard");
+        if (board) {
+            initSortableBoard({
+                board,
+                banner: saveOrderBanner,
+                itemSelector: ".cms-item-card",
+                placeholderClass: "cms-drop-placeholder",
+                placeholderText: "Drop education here",
+                onOrderVisualUpdate: refreshNumbers
+            });
+        }
+    }
+
+    function renderItems(items) {
+        itemsCache = items || [];
+        if (countEl) countEl.textContent = itemsCache.length;
+        if (saveOrderBanner) saveOrderBanner.classList.remove("visible");
+        if (!itemsCache.length) {
+            container.innerHTML = '<div class="empty-state"><i class="fas fa-graduation-cap"></i><p>No education records yet. Add your first qualification on the right.</p></div>';
+            return;
+        }
+        const cards = itemsCache.map((item, idx) => {
+            const safeItem = escapeHtml(JSON.stringify(item));
+            const dateStr = (item.start_date || item.end_date)
+                ? `<span><i class="fas fa-calendar"></i> ${escapeHtml(item.start_date || "")}${item.end_date ? " – " + escapeHtml(item.end_date) : ""}</span>`
+                : "";
+            const archiveOrRestore = item.status === "archived"
+                ? `<button type="button" class="btn btn-success btn-sm restore-edu-btn" data-id="${escapeHtml(item.id)}" title="Restore"><i class="fas fa-rotate-left"></i></button>`
+                : `<button type="button" class="btn btn-warning btn-sm archive-edu-btn" data-id="${escapeHtml(item.id)}" title="Archive"><i class="fas fa-box-archive"></i></button>`;
+            return `
+            <div class="cms-item-card" data-id="${escapeHtml(item.id)}">
+                <div class="skill-drag-compact">
+                    <button type="button" class="drag-handle" title="Drag to reorder"><i class="fas fa-grip-vertical"></i></button>
+                    <span class="order-pill">#<span class="edu-order-index">${idx + 1}</span></span>
+                </div>
+                <div class="cms-item-icon"><i class="fas fa-graduation-cap"></i></div>
+                <div class="cms-item-body">
+                    <div class="cms-item-head">
+                        <h3>${escapeHtml(item.degree)}</h3>
+                        <span class="badge badge-${escapeHtml(item.status)}">${escapeHtml(item.status)}</span>
+                        ${item.grade_or_score ? `<span class="badge badge-neutral">${escapeHtml(item.grade_or_score)}</span>` : ""}
+                    </div>
+                    <div class="cms-item-sub">
+                        <span><i class="fas fa-university"></i> ${escapeHtml(item.institution)}</span>
+                        ${item.field_of_study ? `<span><i class="fas fa-book-open"></i> ${escapeHtml(item.field_of_study)}</span>` : ""}
+                        ${dateStr}
+                    </div>
+                    ${item.description ? `<p class="cms-item-desc">${escapeHtml(item.description)}</p>` : ""}
+                </div>
+                <div class="action-group">
+                    <button type="button" class="btn btn-secondary btn-sm edit-edu-btn" data-item="${safeItem}">
+                        <i class="fas fa-pen"></i> <span class="skill-edit-label">Edit</span>
+                    </button>
+                    ${archiveOrRestore}
+                    <button type="button" class="btn btn-danger btn-sm delete-edu-btn" data-id="${escapeHtml(item.id)}" data-title="${escapeHtml(item.degree)}" title="Delete Permanently">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+            </div>`;
+        }).join("");
+        container.innerHTML = `<div class="cms-board" id="eduBoard">${cards}</div>`;
+        wireBoard();
+    }
+
+    async function loadEducation(force = false) {
+        if (force || !itemsCache.length) {
+            container.innerHTML = '<div class="skeleton-stack"><div class="skeleton-card"></div><div class="skeleton-card"></div></div>';
+        }
+        try {
+            const res = await adminFetch(`/admin/api/education?refresh=${force ? "1" : "0"}`, {
+                button: force ? refreshBtn : null,
+                loadingText: ""
+            });
+            showDynamicWarning(res.warning || "");
+            renderItems(res.items || []);
+            if (!document.getElementById("eduId").value) {
+                document.getElementById("eduOrder").value = (res.items || []).length + 1;
+            }
+        } catch (err) {
+            container.innerHTML = `<div class="empty-state"><i class="fas fa-triangle-exclamation"></i><p>${escapeHtml(err.message)}</p></div>`;
+            showToast(err.message, "error");
+        }
+    }
+
+    wireBoard();
+    if (NEEDS_HYDRATION) loadEducation(false);
+    if (refreshBtn) refreshBtn.addEventListener("click", () => loadEducation(true));
+    if (saveOrderBannerBtn) saveOrderBannerBtn.addEventListener("click", () => persistOrder(false));
+    if (discardOrderBtn) discardOrderBtn.addEventListener("click", () => renderItems(itemsCache));
+
+    function resetForm() {
+        form.reset();
+        document.getElementById("eduId").value = "";
+        document.getElementById("eduFormTitle").textContent = "Add Education";
+        document.getElementById("eduOrder").value = itemsCache.length + 1;
+        resetBtn.style.display = "none";
+    }
+    resetBtn.addEventListener("click", resetForm);
+
+    container.addEventListener("click", async function (e) {
+        const editBtn = e.target.closest(".edit-edu-btn");
+        if (editBtn) {
+            const item = JSON.parse(editBtn.dataset.item);
+            document.getElementById("eduId").value = item.id;
+            document.getElementById("eduDegree").value = item.degree || "";
+            document.getElementById("eduInstitution").value = item.institution || "";
+            document.getElementById("eduField").value = item.field_of_study || "";
+            document.getElementById("eduGrade").value = item.grade_or_score || "";
+            document.getElementById("eduStart").value = item.start_date || "";
+            document.getElementById("eduEnd").value = item.end_date || "";
+            document.getElementById("eduDesc").value = item.description || "";
+            document.getElementById("eduOrder").value = item.display_order || 1;
+            document.getElementById("eduStatus").value = item.status || "published";
+            document.getElementById("eduFormTitle").textContent = "Edit Education";
+            resetBtn.style.display = "inline-flex";
+            scrollToFormAndHighlight(form, document.getElementById("eduDegree"));
+            return;
+        }
+
+        const archiveBtn = e.target.closest(".archive-edu-btn");
+        if (archiveBtn) {
+            const ok = await showConfirmModal({
+                title: "Archive Education",
+                message: "Hide this qualification from your public resume? You can restore it anytime.",
+                confirmText: "Archive",
+                variant: "danger"
+            });
+            if (!ok) return;
+            try {
+                await adminFetch(`/admin/api/education/${archiveBtn.dataset.id}/archive`, {
+                    method: "POST",
+                    button: archiveBtn,
+                    loadingText: "",
+                    body: "{}"
+                });
+                showToast("Education archived.");
+                await loadEducation(false);
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+            return;
+        }
+
+        const restoreBtn = e.target.closest(".restore-edu-btn");
+        if (restoreBtn) {
+            try {
+                await adminFetch(`/admin/api/education/${restoreBtn.dataset.id}/restore`, {
+                    method: "POST",
+                    button: restoreBtn,
+                    loadingText: "",
+                    body: "{}"
+                });
+                showToast("Education restored.");
+                await loadEducation(false);
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+            return;
+        }
+
+        const delBtn = e.target.closest(".delete-edu-btn");
+        if (delBtn) {
+            const ok = await showConfirmModal({
+                title: "Delete Education Permanently?",
+                message: `This will permanently remove "${delBtn.dataset.title || "this item"}" from Google Sheets. This cannot be undone.`,
+                confirmText: "Delete Forever",
+                variant: "danger"
+            });
+            if (!ok) return;
+            try {
+                await adminFetch(`/admin/api/education/${delBtn.dataset.id}`, {
+                    method: "DELETE",
+                    button: delBtn,
+                    loadingText: ""
+                });
+                showToast("Education deleted permanently.");
+                await loadEducation(false);
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        }
+    });
+
+    form.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const id = document.getElementById("eduId").value.trim();
+        const payload = {
+            degree: document.getElementById("eduDegree").value.trim(),
+            institution: document.getElementById("eduInstitution").value.trim(),
+            field_of_study: document.getElementById("eduField").value.trim(),
+            grade_or_score: document.getElementById("eduGrade").value.trim(),
+            start_date: document.getElementById("eduStart").value.trim(),
+            end_date: document.getElementById("eduEnd").value.trim(),
+            description: document.getElementById("eduDesc").value.trim(),
+            display_order: Number(document.getElementById("eduOrder").value || 1),
+            status: document.getElementById("eduStatus").value,
+        };
+        try {
+            await adminFetch(id ? `/admin/api/education/${id}` : "/admin/api/education", {
+                method: id ? "PUT" : "POST",
+                button: submitBtn,
+                loadingText: "Saving...",
+                body: JSON.stringify(payload)
+            });
+            showToast(id ? "Education updated!" : "Education added!");
+            resetForm();
+            await loadEducation(false);
+        } catch (err) {
+            showToast(err.message, "error");
+        }
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <!-- Set initial background color based on saved theme -->
+    <script>
+        const theme = localStorage.getItem('theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', theme);
+        document.documentElement.style.backgroundColor = theme === 'dark' ? '#0f0f1a' : '#ffffff';
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="{{ settings.site_description }}">
+    <title>{{ settings.site_title or (profile.full_name + ' - AI/ML Portfolio') }}</title>
+    <!-- Font Awesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+    <!-- Google Fonts -->
+    <link
+        href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Montserrat:wght@700;800;900&display=swap"
+        rel="stylesheet">
+    <!-- AOS Animation Library -->
+    <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
+    <!-- Particles.js for background effects -->
+    <script src="https://cdn.jsdelivr.net/particles.js/2.0.0/particles.min.js"></script>
+    <!-- External CSS -->
+    <link rel="stylesheet" href="{{ asset_url('css/styles.css') }}">
+</head>
+
+<body data-needs-hydration="{{ 'true' if needs_hydration else 'false' }}">
+    <!-- Particles Background -->
+    <div id="particles-js"></div>
+
+    <!-- Preloader -->
+    <div class="preloader">
+        <div class="loader"></div>
+    </div>
+
+    <!-- Mobile Sidebar -->
+    <div class="sidebar">
+        <div class="sidebar-header">
+            <a href="/" class="logo">ShubCodeX</a>
+            <div class="sidebar-close"><i class="fas fa-times"></i></div>
+        </div>
+        <ul class="sidebar-links">
+            <li><a href="#hero" class="active">Home</a></li>
+            <li><a href="#about">About</a></li>
+            <li><a href="#resume">Resume</a></li>
+            <li><a href="#projects">Projects</a></li>
+            <li><a href="/projects">All Projects</a></li>
+            <li><a href="#ongoing-projects">Ongoing</a></li>
+            <li><a href="#services">Services</a></li>
+            <li><a href="#contact">Contact</a></li>
+        </ul>
+    </div>
+    <div class="overlay"></div>
+
+    <!-- Scroll to Top Button -->
+    <div class="scroll-top">
+        <i class="fas fa-arrow-up"></i>
+    </div>
+
+    <!-- Header -->
+    <header>
+        <div class="container">
+            <nav>
+                <div class="hamburger">
+                    <i class="fas fa-bars"></i>
+                </div>
+                <a href="/" class="logo">ShubCodeX</a>
+                <ul class="nav-links">
+                    <li><a href="#hero" class="active">Home</a></li>
+                    <li><a href="#about">About</a></li>
+                    <li><a href="#resume">Resume</a></li>
+                    <li><a href="#projects">Projects</a></li>
+                    <li><a href="/projects">All Projects</a></li>
+                    <li><a href="#ongoing-projects">Ongoing</a></li>
+                    <li><a href="#services">Services</a></li>
+                    <li><a href="#contact">Contact</a></li>
+                </ul>
+                <div class="theme-switch-wrapper">
+                    <label class="theme-switch" for="checkbox">
+                        <input type="checkbox" id="checkbox" />
+                        <div class="slider">
+                            <div class="icons">
+                                <i class="fas fa-sun"></i>
+                                <i class="fas fa-moon"></i>
+                            </div>
+                        </div>
+                    </label>
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Hero Section -->
+    <section id="hero">
+        <div class="container">
+            <div class="hero-content">
+                <div class="hero-text" data-aos="fade-right" data-aos-duration="600">
+                    <h1 class="hero-title">Hello, I'm <span id="heroFullName">{% if cold_sections.profile %}...{% else %}{{ profile.full_name }}{% endif %}</span></h1>
+                    <div id="heroSubtitleWrap">
+                        {% if cold_sections.profile %}
+                        <div class="pub-skeleton-line" style="width: 78%;"></div>
+                        <div class="pub-skeleton-line" style="width: 54%;"></div>
+                        {% else %}
+                        <p class="hero-subtitle" id="heroSubtitle">{{ profile.short_intro }}</p>
+                        {% endif %}
+                    </div>
+                    <div class="hero-btns">
+                        <a href="#projects" class="btn btn-primary" id="explore-work-btn">Explore My Work</a>
+                        {% if profile.resume_url and profile.resume_url.startswith('http') %}
+                        <a href="{{ profile.resume_url }}" id="heroCvBtn" class="btn btn-outline download-cv-btn" target="_blank" rel="noopener noreferrer">Download CV</a>
+                        {% else %}
+                        <a href="{{ profile.resume_url or '#' }}" id="heroCvBtn" class="btn btn-outline download-cv-btn {% if not profile.resume_url %}is-hidden{% endif %}" download="Resume.pdf">Download CV</a>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="hero-image" data-aos="fade-left" data-aos-duration="600" data-aos-delay="120">
+                    <div class="hero-image-container tilt">
+                        <div class="hero-image-bg"></div>
+                        <img id="heroProfileImg" src="{{ profile.profile_image_url or empty_image_url }}"
+                            alt="{{ profile.full_name or 'Profile' }}" class="tilt-inner">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- About Section -->
+    <section id="about">
+        <div class="container">
+            <div class="section-title" data-aos="fade-up" data-aos-duration="1000">
+                <h2>About <span>Me</span></h2>
+                <p>Learn more about my background, skills, and what drives me in the world of AI and Machine Learning.
+                </p>
+            </div>
+            <div class="about-content">
+                <div class="about-text" data-aos="fade-up" data-aos-duration="600" data-aos-delay="100">
+                    <h3 id="aboutHeading">{{ profile.about_heading }}</h3>
+                    <div id="aboutParagraphs" class="about-bio">
+                        {% if cold_sections.profile %}
+                        <div class="pub-skeleton-line" style="width: 95%;"></div>
+                        <div class="pub-skeleton-line" style="width: 88%;"></div>
+                        <div class="pub-skeleton-line" style="width: 72%;"></div>
+                        {% else %}
+                        {% for paragraph in about_paragraphs %}
+                        <p>{{ paragraph }}</p>
+                        {% endfor %}
+                        {% endif %}
+                    </div>
+                    <div class="skills">
+                        <h4>Technical Skills</h4>
+                        <div class="skill-tags" id="skillsTags">
+                            {% if cold_sections.skills %}
+                            <div class="pub-skeleton-line" style="width: 110px; height: 32px; display: inline-block; margin-right: 8px;"></div>
+                            <div class="pub-skeleton-line" style="width: 130px; height: 32px; display: inline-block; margin-right: 8px;"></div>
+                            <div class="pub-skeleton-line" style="width: 95px; height: 32px; display: inline-block;"></div>
+                            {% else %}
+                            {% for skill in skills %}
+                            <span class="skill-tag" title="{{ skill.category }} ({{ skill.proficiency }}%)">
+                                <i class="{{ skill.icon }}"></i> {{ skill.name }}
+                            </span>
+                            {% endfor %}
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Resume Section -->
+    <section id="resume">
+        <div class="container">
+            <div class="section-title" data-aos="fade-up" data-aos-duration="1000">
+                <h2>My <span>Resume</span></h2>
+                <p>A summary of my education and experience in the field of AI and machine learning.</p>
+            </div>
+            <div class="resume-content">
+                <div class="education" data-aos="fade-right" data-aos-duration="600" data-aos-delay="80">
+                    <h3>Education</h3>
+                    <div id="educationList">
+                        {% if cold_sections.education %}
+                        <div class="pub-skeleton-card" style="height: 120px; margin-bottom: 16px;"></div>
+                        <div class="pub-skeleton-card" style="height: 120px;"></div>
+                        {% else %}
+                        {% for edu in education %}
+                        <div class="resume-item">
+                            <span class="resume-date">{{ edu.start_date }}{% if edu.end_date %} - {{ edu.end_date }}{% endif %}</span>
+                            <h3>{{ edu.degree }}</h3>
+                            <h4>{{ edu.institution }}{% if edu.field_of_study %} · {{ edu.field_of_study }}{% endif %}{% if edu.grade_or_score %} ({{ edu.grade_or_score }}){% endif %}</h4>
+                            {% if edu.description %}<p>{{ edu.description }}</p>{% endif %}
+                        </div>
+                        {% endfor %}
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="experience" data-aos="fade-left" data-aos-duration="600" data-aos-delay="120">
+                    <h3>Experience</h3>
+                    <div id="experienceList">
+                        {% if cold_sections.experience %}
+                        <div class="pub-skeleton-card" style="height: 120px; margin-bottom: 16px;"></div>
+                        <div class="pub-skeleton-card" style="height: 120px;"></div>
+                        {% else %}
+                        {% for exp in experience %}
+                        <div class="resume-item">
+                            <span class="resume-date">{{ exp.start_date }} - {{ 'Present' if exp.is_current else exp.end_date }}</span>
+                            <h3>{{ exp.job_title }}</h3>
+                            <h4>{{ exp.company_name }}{% if exp.location %} · {{ exp.location }}{% endif %}</h4>
+                            <p>{{ exp.description }}</p>
+                        </div>
+                        {% endfor %}
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="download-cv {% if not profile.resume_url %}is-hidden{% endif %}" id="resumeDownloadWrap" data-aos="fade-up" data-aos-duration="600">
+                {% if profile.resume_url and profile.resume_url.startswith('http') %}
+                <a href="{{ profile.resume_url }}" id="resumeDownloadBtn" class="btn download-resume-btn" target="_blank" rel="noopener noreferrer">Download Resume</a>
+                {% else %}
+                <a href="{{ profile.resume_url or '#' }}" id="resumeDownloadBtn" class="btn download-resume-btn" download="Resume.pdf">Download Resume</a>
+                {% endif %}
+            </div>
+        </div>
+    </section>
+
+    <!-- Projects Section -->
+    <section id="projects">
+        <div class="container">
+            <div class="section-title" data-aos="fade-up" data-aos-duration="1000">
+                <h2>My <span>Projects</span></h2>
+                <p>Explore some of my recent work in AI/ML development and implementation.</p>
+            </div>
+            <div class="projects-grid" id="main-projects-grid"
+                data-default-limit="{{ settings.default_project_limit or 3 }}">
+                <div class="pub-skeleton-card"></div>
+                <div class="pub-skeleton-card"></div>
+                <div class="pub-skeleton-card"></div>
+            </div>
+            <div class="view-all-projects" data-aos="fade-up" data-aos-duration="1000"
+                style="text-align: center; margin-top: 40px;">
+                <a href="/projects" class="btn">
+                    View All Projects <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <!-- Ongoing Projects Section -->
+    <section id="ongoing-projects">
+        <div class="container">
+            <div class="section-title" data-aos="fade-up" data-aos-duration="1000">
+                <h2>Ongoing <span>Projects</span></h2>
+                <p>Current research and development initiatives I'm actively working on.</p>
+            </div>
+            <div class="ongoing-projects-container" id="ongoingProjectsContainer">
+                {% if cold_sections.ongoing_projects %}
+                <div class="pub-skeleton-card"></div>
+                <div class="pub-skeleton-card"></div>
+                <div class="pub-skeleton-card"></div>
+                {% else %}
+                {% for op in ongoing_projects %}
+                <div class="ongoing-project-card" data-aos="fade-up" data-aos-duration="600"
+                    data-aos-delay="{{ loop.index * 60 }}">
+                    <div class="ongoing-project-header">
+                        <div class="ongoing-project-icon">
+                            <i class="{{ op.icon }}"></i>
+                        </div>
+                        <div class="ongoing-project-status">
+                            <span class="status-badge">{{ op.stage_label }}</span>
+                            <div class="progress-bar">
+                                <div class="progress" data-progress="{{ op.progress }}"></div>
+                            </div>
+                            <span class="progress-text">{{ op.progress }}% Complete</span>
+                        </div>
+                    </div>
+                    <h3 class="ongoing-project-title">{{ op.title }}</h3>
+                    <p class="ongoing-project-description">{{ op.description }}</p>
+                    <div class="ongoing-project-tech">
+                        {% for tech in op.technologies %}
+                        <span class="tech-tag">{{ tech }}</span>
+                        {% endfor %}
+                    </div>
+                    {% if op.timeline_text %}
+                    <div class="ongoing-project-timeline">
+                        <i class="fas fa-calendar-alt"></i>
+                        <span>{{ op.timeline_text }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+                {% endif %}
+            </div>
+        </div>
+    </section>
+
+    <!-- Services Section -->
+    <section id="services">
+        <div class="container">
+            <div class="section-title" data-aos="fade-up" data-aos-duration="1000">
+                <h2>My <span>Services</span></h2>
+                <p>Expert AI/ML solutions tailored to meet your business needs and drive innovation.</p>
+            </div>
+            <div class="services-container" id="servicesContainer">
+                {% if cold_sections.services %}
+                <div class="pub-skeleton-card"></div>
+                <div class="pub-skeleton-card"></div>
+                <div class="pub-skeleton-card"></div>
+                {% else %}
+                {% for srv in services %}
+                <div class="service-card" data-aos="fade-up" data-aos-duration="600"
+                    data-aos-delay="{{ loop.index * 60 }}">
+                    <div class="service-icon">
+                        <i class="{{ srv.icon }}"></i>
+                    </div>
+                    <h3 class="service-title">{{ srv.title }}</h3>
+                    <p class="service-description">{{ srv.description }}</p>
+                    <div class="service-features">
+                        {% for feat in srv.features %}
+                        <div class="service-feature">
+                            <i class="fas fa-check-circle"></i>
+                            <span>{{ feat }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% if srv.starting_price %}
+                    <div class="service-price" data-service-name="{{ srv.title }}">
+                        <span>Starting at {{ srv.currency }}{{ srv.starting_price }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+                {% endif %}
+            </div>
+        </div>
+    </section>
+
+    <!-- Contact Section -->
+    <section id="contact">
+        <div class="container">
+            <div class="section-title" data-aos="fade-up" data-aos-duration="1000">
+                <h2>Contact <span>Me</span></h2>
+                <p>Inquire about my services or get in touch for collaborations and opportunities!</p>
+            </div>
+            <div class="contact-content">
+                <div class="contact-info" data-aos="fade-right" data-aos-duration="600" data-aos-delay="100">
+                    <h3>Let's Connect</h3>
+                    <p>Interested in my services? Select a service and send me a message — I'm excited to discuss
+                        how I can help with your AI/ML needs.</p>
+                    <div class="contact-details" id="contactDetails">
+                        {% if settings.contact_email or profile.email %}
+                        <div class="contact-detail">
+                            <i class="fas fa-envelope"></i>
+                            <span>{{ settings.contact_email or profile.email }}</span>
+                        </div>
+                        {% endif %}
+                        {% if profile.location %}
+                        <div class="contact-detail">
+                            <i class="fas fa-map-marker-alt"></i>
+                            <span>{{ profile.location }}</span>
+                        </div>
+                        {% endif %}
+                        {% if profile.phone %}
+                        <div class="contact-detail">
+                            <i class="fas fa-phone"></i>
+                            <span>{{ profile.phone }}</span>
+                        </div>
+                        {% endif %}
+                    </div>
+                    <div class="social-links" id="contactSocialLinks">
+                        {% if profile.github_url %}<a href="{{ profile.github_url }}" target="_blank"
+                            rel="noopener noreferrer" aria-label="GitHub"><i class="fab fa-github"></i></a>{% endif %}
+                        {% if profile.linkedin_url %}<a href="{{ profile.linkedin_url }}" target="_blank"
+                            rel="noopener noreferrer" aria-label="LinkedIn"><i class="fab fa-linkedin"></i></a>{% endif %}
+                        {% if profile.kaggle_url %}<a href="{{ profile.kaggle_url }}" target="_blank"
+                            rel="noopener noreferrer" aria-label="Kaggle"><i class="fab fa-kaggle"></i></a>{% endif %}
+                        {% if profile.twitter_url %}<a href="{{ profile.twitter_url }}" target="_blank"
+                            rel="noopener noreferrer" aria-label="Twitter"><i class="fa-brands fa-x-twitter"></i></a>{% endif %}
+                        {% for extra in profile.other_social_links %}
+                        <a href="{{ extra.url }}" target="_blank" rel="noopener noreferrer" title="{{ extra.label }}"><i
+                                class="{{ extra.icon or 'fas fa-link' }}"></i></a>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="contact-form contact-panel" data-aos="fade-left" data-aos-duration="600" data-aos-delay="140">
+                    <div class="contact-form-header">
+                        <h4>Send a Message</h4>
+                        <p>Share your requirements or inquiry and I'll reply promptly.</p>
+                    </div>
+                    <form id="contactForm" method="POST" action="/contact" enctype="multipart/form-data">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="name">Your Name</label>
+                                <input type="text" id="name" name="name" class="form-control" placeholder="Enter your name" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="email">Your Email</label>
+                                <input type="email" id="email" name="email" class="form-control" placeholder="you@example.com" required>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="service">Select Service</label>
+                            <select id="service" name="service" class="form-control" required
+                                onchange="toggleMobileNumber(this.value)">
+                                <option value="" disabled selected>Choose a service...</option>
+                                <option value="None">None</option>
+                                {% for srv in services %}
+                                <option value="{{ srv.title }}">{{ srv.title }}</option>
+                                {% endfor %}
+                                <option value="Other">Other (Please specify)</option>
+                            </select>
+                        </div>
+                        <div class="form-group is-hidden" id="mobileNumberGroup">
+                            <label for="mobileNumber">Mobile Number (Required for service purchase)</label>
+                            <input type="tel" id="mobileNumber" name="mobileNumber" class="form-control"
+                                pattern="\+?\d{10,15}" placeholder="+91 9876543210">
+                        </div>
+                        <div class="form-group">
+                            <label for="message">Message</label>
+                            <textarea id="message" name="message" class="form-control" rows="4" placeholder="Tell me about your project or question..." required></textarea>
+                        </div>
+                        <button type="submit" class="btn contact-submit-btn" id="submitButton">
+                            <i class="fas fa-paper-plane"></i> Send Message
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <!-- Toast Notification Stack -->
+        <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+    </section>
+
+    <!-- Footer -->
+    <footer>
+        <div class="container">
+            <div class="footer-content">
+                <a href="/" class="footer-logo">ShubCodeX</a>
+                <p id="footerDescription" class="{% if not settings.site_description %}is-hidden{% endif %}">{{ settings.site_description }}</p>
+                <div class="social-links" id="footerSocialLinks">
+                    {% if profile.github_url %}<a href="{{ profile.github_url }}" target="_blank"
+                        rel="noopener noreferrer"><i class="fab fa-github"></i></a>{% endif %}
+                    {% if profile.linkedin_url %}<a href="{{ profile.linkedin_url }}" target="_blank"
+                        rel="noopener noreferrer"><i class="fab fa-linkedin"></i></a>{% endif %}
+                    {% if profile.kaggle_url %}<a href="{{ profile.kaggle_url }}" target="_blank"
+                        rel="noopener noreferrer"><i class="fab fa-kaggle"></i></a>{% endif %}
+                    {% if profile.twitter_url %}<a href="{{ profile.twitter_url }}" target="_blank"
+                        rel="noopener noreferrer"><i class="fa-brands fa-x-twitter"></i></a>{% endif %}
+                    {% for extra in profile.other_social_links %}
+                    <a href="{{ extra.url }}" target="_blank" rel="noopener noreferrer" title="{{ extra.label }}"><i
+                            class="{{ extra.icon or 'fas fa-link' }}"></i></a>
+                    {% endfor %}
+                </div>
+                <div class="footer-bottom">
+                    <p id="footerCopyright">© {{ profile.full_name or settings.site_title or 'ShubCodeX' }}. All rights reserved.</p>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Page Transition Element -->
+    <div class="page-transition"></div>
+
+    <!-- Scripts -->
+    <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
+    <script src="{{ asset_url('js/projectsData.js') }}"></script>
+    <script src="{{ asset_url('js/scripts.js') }}"></script>
+</body>
+
+</html>

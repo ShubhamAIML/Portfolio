@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script>
+    (function(){
+        var t = localStorage.getItem('admin_theme') || localStorage.getItem('theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+    })();
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>{% block title %}Admin Dashboard{% endblock %} — ShubCodeX CMS</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Montserrat:wght@700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ asset_url('css/admin.css') }}">
+    {% block extra_head %}{% endblock %}
+</head>
+<body class="admin-body">
+    <div class="admin-top-progress" id="adminTopProgress" aria-hidden="true"></div>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="admin-layout">
+        <aside class="admin-sidebar" id="adminSidebar">
+            <div class="sidebar-top">
+                <a href="{{ url_for('admin.dashboard') }}" class="brand-mark">
+                    <i class="fas fa-layer-group"></i>
+                    <span>ShubCodeX</span>
+                </a>
+                <span class="sidebar-badge">CMS</span>
+            </div>
+
+            <nav class="sidebar-nav" aria-label="Admin Navigation">
+                <a href="{{ url_for('admin.dashboard') }}" class="nav-item {{ 'active' if active_nav == 'overview' }}">
+                    <i class="fas fa-chart-pie"></i><span>Overview</span>
+                </a>
+                <a href="{{ url_for('admin.projects_page') }}" class="nav-item {{ 'active' if active_nav == 'projects' }}">
+                    <i class="fas fa-diagram-project"></i><span>Projects</span>
+                </a>
+                <a href="{{ url_for('admin.ongoing_page') }}" class="nav-item {{ 'active' if active_nav == 'ongoing' }}">
+                    <i class="fas fa-bars-progress"></i><span>Ongoing Projects</span>
+                </a>
+                <a href="{{ url_for('admin.profile_page') }}" class="nav-item {{ 'active' if active_nav == 'profile' }}">
+                    <i class="fas fa-user-astronaut"></i><span>Profile</span>
+                </a>
+                <a href="{{ url_for('admin.skills_page') }}" class="nav-item {{ 'active' if active_nav == 'skills' }}">
+                    <i class="fas fa-code"></i><span>Skills</span>
+                </a>
+                <a href="{{ url_for('admin.experience_page') }}" class="nav-item {{ 'active' if active_nav == 'experience' }}">
+                    <i class="fas fa-briefcase"></i><span>Experience</span>
+                </a>
+                <a href="{{ url_for('admin.education_page') }}" class="nav-item {{ 'active' if active_nav == 'education' }}">
+                    <i class="fas fa-graduation-cap"></i><span>Education</span>
+                </a>
+                <a href="{{ url_for('admin.services_page') }}" class="nav-item {{ 'active' if active_nav == 'services' }}">
+                    <i class="fas fa-wand-magic-sparkles"></i><span>Services</span>
+                </a>
+                <a href="{{ url_for('admin.requests_page') }}" class="nav-item {{ 'active' if active_nav == 'requests' }}">
+                    <i class="fas fa-headset"></i><span>Service Requests</span>
+                </a>
+                <a href="{{ url_for('admin.media_page') }}" class="nav-item {{ 'active' if active_nav == 'media' }}">
+                    <i class="fas fa-photo-film"></i><span>Media Library</span>
+                </a>
+                <a href="{{ url_for('admin.settings_page') }}" class="nav-item {{ 'active' if active_nav == 'settings' }}">
+                    <i class="fas fa-sliders"></i><span>Settings</span>
+                </a>
+            </nav>
+
+            <div class="sidebar-bottom">
+                <form method="POST" action="{{ url_for('admin.logout') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="nav-item logout-btn">
+                        <i class="fas fa-right-from-bracket"></i><span>Logout</span>
+                    </button>
+                </form>
+            </div>
+        </aside>
+
+        <div class="admin-main">
+            <header class="admin-topbar">
+                <div class="topbar-left">
+                    <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open menu">
+                        <i class="fas fa-bars"></i>
+                    </button>
+                    <h1 class="topbar-title">{% block page_title %}Overview{% endblock %}</h1>
+                </div>
+                <div class="topbar-actions">
+                    {% block topbar_actions %}{% endblock %}
+                    <button type="button" class="theme-toggle-btn" id="adminThemeToggle" aria-label="Toggle light or dark mode">
+                        <i class="fas fa-sun"></i><span class="topbar-btn-label">Light</span>
+                    </button>
+                    <a href="{{ url_for('public.index') }}" target="_blank" class="btn btn-ghost btn-sm" title="View Public Site">
+                        <i class="fas fa-arrow-up-right-from-square"></i> <span class="topbar-btn-label">View Site</span>
+                    </a>
+                </div>
+            </header>
+
+            <main class="admin-content">
+                <div class="alert alert-warning" id="dynamicWarningBanner" style="display:none;">
+                    <i class="fas fa-triangle-exclamation"></i>
+                    <span id="dynamicWarningText"></span>
+                </div>
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                    {% if messages %}
+                        {% for category, msg in messages %}
+                            <div class="alert alert-{{ 'error' if category == 'error' else 'success' if category == 'success' else 'info' }}">
+                                <i class="fas fa-circle-info"></i>
+                                <span>{{ msg }}</span>
+                            </div>
+                        {% endfor %}
+                    {% endif %}
+                {% endwith %}
+
+                {% if warning %}
+                <div class="alert alert-warning">
+                    <i class="fas fa-triangle-exclamation"></i>
+                    <span>{{ warning }}</span>
+                </div>
+                {% endif %}
+
+                {% block content %}{% endblock %}
+            </main>
+        </div>
+    </div>
+
+    <div class="confirm-modal-backdrop" id="confirmModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+        <div class="confirm-modal">
+            <div class="confirm-modal-icon" id="confirmModalIcon">
+                <i class="fas fa-triangle-exclamation"></i>
+            </div>
+            <h3 id="confirmModalTitle">Confirm Action</h3>
+            <p id="confirmModalMessage">Are you sure you want to continue?</p>
+            <div class="confirm-modal-actions">
+                <button type="button" class="btn btn-ghost" id="confirmModalCancel">Cancel</button>
+                <button type="button" class="btn btn-danger" id="confirmModalOk">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="confirm-modal-backdrop" id="uploadModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="uploadModalTitle">
+        <div class="confirm-modal upload-modal" id="uploadModalDialog">
+            <div class="upload-modal-head">
+                <div class="upload-modal-title-wrap">
+                    <div class="upload-modal-badge-icon"><i class="fas fa-cloud-arrow-up"></i></div>
+                    <div>
+                        <h3 id="uploadModalTitle">Upload File</h3>
+                        <p id="uploadModalSubtitle" class="upload-modal-subtitle">Drag &amp; drop or choose a file</p>
+                    </div>
+                </div>
+                <button type="button" class="upload-modal-close" id="uploadModalClose" aria-label="Close upload dialog">&times;</button>
+            </div>
+
+            <div class="upload-modal-tabs" id="uploadModalTabs" role="tablist">
+                <button type="button" class="upload-tab-btn active" data-upload-tab="upload" role="tab" aria-selected="true">
+                    <i class="fas fa-cloud-arrow-up"></i> Upload New
+                </button>
+                <button type="button" class="upload-tab-btn" data-upload-tab="library" role="tab" aria-selected="false">
+                    <i class="fas fa-photo-film"></i> Media Library
+                </button>
+            </div>
+
+            <div id="uploadTabPane">
+                <div id="uploadSelectView">
+                    <div class="upload-dropzone" id="uploadDropzone" tabindex="0" role="button" aria-label="Drop files here or browse">
+                        <input type="file" id="uploadModalInput" class="is-hidden-input" style="display:none;">
+                        <div class="upload-dropzone-icon"><i class="fas fa-file-arrow-up"></i></div>
+                        <div class="upload-dropzone-title" id="uploadDropTitle">Drag &amp; drop file here</div>
+                        <div class="upload-dropzone-or">or</div>
+                        <button type="button" class="btn btn-secondary btn-sm" id="uploadSelectBtn">
+                            <i class="fas fa-folder-open"></i> Select File
+                        </button>
+                    </div>
+                    <div class="upload-preview-list" id="uploadFilePreviewList" style="display:none;"></div>
+
+                    <div class="upload-convert-bar" id="uploadConvertBar" style="display:none;">
+                        <div class="upload-convert-bar-info">
+                            <i class="fas fa-wand-magic-sparkles"></i>
+                            <span id="uploadConvertBarText">Want smaller size or WebP/JPEG/PNG format?</span>
+                        </div>
+                        <button type="button" class="btn btn-secondary btn-sm" id="uploadOpenConverterBtn">
+                            <i class="fas fa-compress"></i> Convert / Compress
+                        </button>
+                    </div>
+                </div>
+
+                <div class="upload-opt-panel" id="uploadConvertView" style="display:none;">
+                    <div class="upload-conv-topbar">
+                        <button type="button" class="btn btn-ghost btn-sm" id="uploadConvBackBtn">
+                            <i class="fas fa-arrow-left"></i> Back to Files
+                        </button>
+                        <div class="upload-opt-summary" id="uploadOptSummary">Choose format &amp; convert</div>
+                    </div>
+
+                    <div class="upload-conv-thumbs" id="uploadConvThumbs" style="display:none;"></div>
+
+                    <div class="upload-opt-controls upload-opt-controls-3">
+                        <div class="upload-opt-field">
+                            <label for="uploadWebpFormat">Output Format</label>
+                            <select id="uploadWebpFormat" class="form-select">
+                                <option value="image/webp" selected>WebP (.webp) — Best Size</option>
+                                <option value="image/jpeg">JPEG (.jpg) — Photo</option>
+                                <option value="image/png">PNG (.png) — Lossless</option>
+                            </select>
+                        </div>
+                        <div class="upload-opt-field">
+                            <label for="uploadWebpQuality">Quality: <strong id="uploadWebpQualityVal">82%</strong></label>
+                            <input type="range" id="uploadWebpQuality" min="15" max="100" step="1" value="82">
+                        </div>
+                        <div class="upload-opt-field">
+                            <label for="uploadWebpMaxWidth">Max Width</label>
+                            <select id="uploadWebpMaxWidth" class="form-select">
+                                <option value="0">Original Width</option>
+                                <option value="1920">1920 px (Full HD)</option>
+                                <option value="1280" selected>1280 px (Recommended)</option>
+                                <option value="800">800 px (Compact)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="upload-conv-actions-row">
+                        <button type="button" class="btn btn-primary btn-sm" id="uploadConvRunBtn">
+                            <i class="fas fa-bolt"></i> Convert Image
+                        </button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="uploadConvRunAllBtn" style="display:none;">
+                            <i class="fas fa-layer-group"></i> Convert All
+                        </button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="uploadConvResetBtn" style="display:none;">
+                            <i class="fas fa-rotate-left"></i> Use Original
+                        </button>
+                    </div>
+
+                    <div class="upload-zoom-panel" id="uploadZoomPanel">
+                        <div class="upload-zoom-toolbar">
+                            <div class="upload-zoom-tabs" role="tablist" aria-label="Image comparison mode">
+                                <button type="button" class="upload-zoom-mode active" data-zoom-src="converted">Converted Preview</button>
+                                <button type="button" class="upload-zoom-mode" data-zoom-src="original">Original</button>
+                            </div>
+                            <span class="upload-zoom-dims" id="uploadZoomDims"></span>
+                            <div class="upload-zoom-actions">
+                                <button type="button" class="btn btn-ghost btn-sm" id="uploadZoomOut" title="Zoom Out"><i class="fas fa-magnifying-glass-minus"></i></button>
+                                <span class="upload-zoom-scale" id="uploadZoomScale">100%</span>
+                                <button type="button" class="btn btn-ghost btn-sm" id="uploadZoomIn" title="Zoom In"><i class="fas fa-magnifying-glass-plus"></i></button>
+                                <button type="button" class="btn btn-ghost btn-sm" id="uploadZoomReset" title="Reset Zoom">1:1</button>
+                                <button type="button" class="btn btn-secondary btn-sm" id="uploadDownloadWebpBtn" title="Download converted image" style="display:none;">
+                                    <i class="fas fa-download"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="upload-zoom-viewport" id="uploadZoomViewport" title="Scroll or drag to inspect image quality">
+                            <img id="uploadZoomImg" src="" alt="Quality inspection preview" draggable="false">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="libraryTabPane" style="display:none;">
+                <div class="upload-lib-toolbar">
+                    <div class="input-icon-wrap" style="flex:1; min-width:180px;">
+                        <i class="fas fa-search"></i>
+                        <input type="search" id="uploadLibSearch" class="form-input" placeholder="Search uploaded files...">
+                    </div>
+                    <span class="upload-lib-count" id="uploadLibCount" style="display:none;">0 selected</span>
+                    <button type="button" class="btn btn-secondary btn-sm" id="uploadLibRefresh" title="Refresh Media Library">
+                        <i class="fas fa-rotate"></i> Sync
+                    </button>
+                </div>
+                <div class="upload-lib-grid" id="uploadLibGrid"></div>
+                <div class="media-pagination-bar upload-lib-pager" id="uploadLibPager" style="display:none;">
+                    <span class="media-page-info" id="uploadLibPageInfo">Page 1 of 1</span>
+                    <div class="media-page-controls">
+                        <button type="button" class="btn btn-secondary btn-sm" id="uploadLibPrev"><i class="fas fa-chevron-left"></i> Prev</button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="uploadLibNext">Next <i class="fas fa-chevron-right"></i></button>
+                        <button type="button" class="btn btn-primary btn-sm" id="uploadLibLoadMore" style="display:none;"><i class="fas fa-cloud-arrow-down"></i> Load More</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="upload-error-banner" id="uploadModalError" style="display:none;"></div>
+
+            <div class="confirm-modal-actions" style="margin-top:18px;">
+                <button type="button" class="btn btn-ghost" id="uploadModalCancel">Cancel</button>
+                <button type="button" class="btn btn-primary" id="uploadModalSubmit" disabled>
+                    <i class="fas fa-upload"></i> Upload
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toastContainer"></div>
+    <script src="{{ asset_url('js/admin.js') }}"></script>
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>
