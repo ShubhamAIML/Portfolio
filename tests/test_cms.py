@@ -183,6 +183,10 @@ def app_ctx(tmp_path):
             "ADMIN_PASSWORD": "SuperSecureTestPassword123!",
             "MAIL_USERNAME": "test@example.com",
             "MAIL_SUPPRESS_SEND": True,
+            "EMAIL_WEBHOOK_URL": "",
+            "EMAIL_WEBHOOK_SECRET": "",
+            "RESEND_API_KEY": "",
+            "RESEND_FROM_EMAIL": "",
             "PUBLIC_SNAPSHOT_PATH": str(tmp_path / "public_cache.json"),
             "UPLOAD_FOLDER": str(tmp_path / "uploads"),
             "LOGIN_MAX_ATTEMPTS": 3,
@@ -1812,8 +1816,10 @@ def test_ai_fill_never_returns_html_500_and_contact_saves_when_smtp_times_out(ap
         status_code = 200
         text = "ok"
 
-    def _fake_webhook_post(url, json=None, headers=None, timeout=12):
-        webhook_calls.append((url, json))
+    def _fake_webhook_post(url, data=None, json=None, headers=None, timeout=12):
+        import json as json_mod
+        parsed_body = json if json is not None else json_mod.loads(data.decode("utf-8") if isinstance(data, (bytes, bytearray)) else data)
+        webhook_calls.append((url, parsed_body, headers))
         return _OkWebhookResp()
 
     monkeypatch.setattr(req_mod, "post", _fake_webhook_post)
@@ -1833,5 +1839,26 @@ def test_ai_fill_never_returns_html_500_and_contact_saves_when_smtp_times_out(ap
     h_data = hook_resp.get_json()
     assert h_data["sheet_saved"] is True
     assert h_data["email_sent"] is True
+    assert h_data["message"] == "Thank you for reaching out. I will get back to you soon."
     assert len(webhook_calls) == 2
-    assert webhook_calls[0][1]["secret"] == "top-secret"
+
+    admin_mail_payload = webhook_calls[0][1]
+    user_mail_payload = webhook_calls[1][1]
+    assert admin_mail_payload["secret"] == "top-secret"
+    assert admin_mail_payload["subject"] == "New Inquiry: Web App - Webhook Visitor"
+    assert "New Service Inquiry Received" in admin_mail_payload["html"]
+    assert "Message:" in admin_mail_payload["body"]
+    assert user_mail_payload["subject"].startswith("Inquiry Received -")
+    assert "Thank You for Getting in Touch" in user_mail_payload["html"]
+    assert "Summary of your inquiry:" in user_mail_payload["body"]
+    assert "charset=utf-8" in (webhook_calls[0][2] or {}).get("Content-Type", "").lower()
+
+    # Toast has no timer progress bar & project editor includes interactive screenshot organizer
+    scripts_js = open(os.path.join(app.static_folder, "js", "scripts.js"), encoding="utf-8").read()
+    styles_css = open(os.path.join(app.static_folder, "css", "styles.css"), encoding="utf-8").read()
+    assert "toast-progress" not in scripts_js
+    assert "toast-progress" not in styles_css
+
+    proj_form_html = client.get("/admin/projects/new").get_data(as_text=True)
+    assert 'id="screenshotsOrganizer"' in proj_form_html
+    assert "renderScreenshotsOrganizer" in proj_form_html

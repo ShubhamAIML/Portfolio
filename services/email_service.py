@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import json
 import logging
 import smtplib
 import socket
@@ -91,6 +92,7 @@ class EmailService:
         if not msg.sender:
             sender_addr = user or str(current_app.config.get("ADMIN_EMAIL") or "noreply@shubcodex.dev").strip()
             msg.sender = (cls._sender_name(), sender_addr)
+        msg.charset = "utf-8"
         if msg.date is None:
             msg.date = time.time()
 
@@ -111,7 +113,12 @@ class EmailService:
                 "reply_to": str(msg.reply_to or ""),
                 "sender_name": cls._sender_name(),
             }
-            resp = requests.post(webhook_url, json=payload, timeout=timeout + 4)
+            resp = requests.post(
+                webhook_url,
+                data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                headers={"Content-Type": "application/json; charset=utf-8"},
+                timeout=timeout + 4,
+            )
             if resp.status_code >= 400:
                 raise RuntimeError(f"Email webhook returned HTTP {resp.status_code}: {resp.text[:200]}")
 
@@ -143,9 +150,9 @@ class EmailService:
                 RESEND_API_URL,
                 headers={
                     "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
+                    "Content-Type": "application/json; charset=utf-8",
                 },
-                json=payload,
+                data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
                 timeout=timeout + 4,
             )
             if resp.status_code >= 400:
@@ -215,7 +222,7 @@ class EmailService:
         if isinstance(exc, (TimeoutError, socket.timeout, OSError, smtplib.SMTPConnectError)):
             return (
                 f"Email connection timed out/blocked ({exc}). "
-                "Note: Render Free Tier blocks outbound SMTP ports 25/465/587 — set EMAIL_WEBHOOK_URL or RESEND_API_KEY for HTTPS delivery."
+                "Note: Render Free Tier blocks outbound SMTP ports 25/465/587 - set EMAIL_WEBHOOK_URL or RESEND_API_KEY for HTTPS delivery."
             )
         return str(exc)
 
@@ -240,6 +247,7 @@ class EmailService:
             body=body or None,
             html=html_body or None,
             reply_to=reply_to,
+            charset="utf-8",
         )
         try:
             cls._send_batch([msg])
@@ -269,58 +277,120 @@ class EmailService:
 
         user, _ = cls._clean_credentials()
         admin_recipient = user or str(current_app.config.get("ADMIN_EMAIL") or "").strip()
+        sender_name = cls._sender_name()
+
+        clean_name = " ".join(str(name or "").split())
+        clean_email = str(email or "").strip()
+        clean_service = " ".join(str(service or "").split()) or "General Inquiry"
+        clean_mobile = " ".join(str(mobile or "").split()) or "Not Provided"
+        clean_message = str(message or "").strip()
+        location_text = ", ".join(part for part in (str(city or "").strip(), str(country or "").strip()) if part and part != "-") or "Not Available"
+
+        safe_sender = html.escape(sender_name)
+        safe_name = html.escape(clean_name)
+        safe_service = html.escape(clean_service)
+        safe_email = html.escape(clean_email)
+        safe_mobile = html.escape(clean_mobile)
+        safe_location = html.escape(location_text)
+        safe_message_html = html.escape(clean_message).replace("\n", "<br>")
 
         messages: List[Message] = []
         if admin_recipient:
-            admin_body = (
-                "\n📥 New Contact Form Submission:\n\n"
-                f"Name: {name}\n"
-                f"Email: {email}\n"
-                f"Mobile: {mobile or 'Not Provided'}\n"
-                f"Service: {service}\n"
-                f"Message: {message}\n"
-                f"City: {city}\n"
-                f"Country: {country}\n"
+            admin_plain = (
+                f"New Portfolio Inquiry - {sender_name}\n\n"
+                f"Name: {clean_name}\n"
+                f"Email: {clean_email}\n"
+                f"Mobile: {clean_mobile}\n"
+                f"Service: {clean_service}\n"
+                f"Location: {location_text}\n\n"
+                f"Message:\n{clean_message}\n\n"
+                "Reply directly to this email to respond to the sender.\n"
             )
-            messages.append(
-                Message(
-                    subject="📨 New Contact Request",
-                    recipients=[admin_recipient],
-                    body=admin_body,
-                    reply_to=email or None,
-                )
-            )
-
-        if email:
-            safe_name = html.escape(name)
-            safe_service = html.escape(service)
-            safe_email = html.escape(email)
-            safe_mobile = html.escape(mobile or "Not Provided")
-            safe_message = html.escape(message).replace("\n", "<br>")
-
-            html_body = f"""
+            admin_html = f"""
+<!DOCTYPE html>
 <html>
-  <body style="font-family: Arial, sans-serif; color: #333;">
-    <p>Hi {safe_name},</p>
-    <p>Thank you for reaching out to me through my portfolio website! 🙌</p>
-    <p>I've received your message and will get back to you as soon as possible. In the meantime, feel free to explore more of my work on the site.</p>
-    <p><strong>Here are the details you submitted:</strong></p>
-    <table cellpadding="8" style="border-collapse: collapse;">
-      <tr><td><strong style='color:#4a6cf7;'>Service:</strong></td><td>{safe_service}</td></tr>
-      <tr><td><strong style='color:#4a6cf7;'>Email:</strong></td><td>{safe_email}</td></tr>
-      <tr><td><strong style='color:#4a6cf7;'>Mobile Number:</strong></td><td>{safe_mobile}</td></tr>
-      <tr><td><strong style='color:#4a6cf7;'>Message:</strong></td><td>{safe_message}</td></tr>
-    </table>
-    <p>Have a great day ahead! 🌟</p>
-    <p><strong>Warm regards,<br>{html.escape(cls._sender_name())}</strong></p>
+  <body style="margin:0; padding:24px; background-color:#f4f6fb; font-family:Arial, Helvetica, sans-serif; color:#1e293b;">
+    <div style="max-width:600px; margin:0 auto; background:#ffffff; border-radius:12px; border:1px solid #e2e8f0; overflow:hidden;">
+      <div style="background:#1e293b; padding:20px 24px; color:#ffffff;">
+        <div style="font-size:12px; text-transform:uppercase; letter-spacing:1px; color:#93c5fd; font-weight:bold;">{safe_sender} Portfolio</div>
+        <h2 style="margin:6px 0 0; font-size:20px; font-weight:700;">New Service Inquiry Received</h2>
+      </div>
+      <div style="padding:24px;">
+        <table cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse; font-size:14px;">
+          <tr><td style="width:120px; color:#64748b; font-weight:bold; border-bottom:1px solid #f1f5f9;">Name</td><td style="color:#0f172a; border-bottom:1px solid #f1f5f9;">{safe_name}</td></tr>
+          <tr><td style="color:#64748b; font-weight:bold; border-bottom:1px solid #f1f5f9;">Email</td><td style="color:#0f172a; border-bottom:1px solid #f1f5f9;"><a href="mailto:{safe_email}" style="color:#2563eb; text-decoration:none;">{safe_email}</a></td></tr>
+          <tr><td style="color:#64748b; font-weight:bold; border-bottom:1px solid #f1f5f9;">Mobile</td><td style="color:#0f172a; border-bottom:1px solid #f1f5f9;">{safe_mobile}</td></tr>
+          <tr><td style="color:#64748b; font-weight:bold; border-bottom:1px solid #f1f5f9;">Service</td><td style="color:#0f172a; border-bottom:1px solid #f1f5f9;"><strong>{safe_service}</strong></td></tr>
+          <tr><td style="color:#64748b; font-weight:bold; border-bottom:1px solid #f1f5f9;">Location</td><td style="color:#0f172a; border-bottom:1px solid #f1f5f9;">{safe_location}</td></tr>
+        </table>
+        <div style="margin-top:18px; padding:16px; background:#f8fafc; border-left:4px solid #4a6cf7; border-radius:6px;">
+          <div style="font-size:12px; font-weight:bold; text-transform:uppercase; color:#475569; margin-bottom:6px;">Message</div>
+          <div style="font-size:14px; line-height:1.6; color:#0f172a;">{safe_message_html}</div>
+        </div>
+        <p style="margin:18px 0 0; font-size:12px; color:#64748b;">Tip: Click Reply in your inbox to respond directly to {safe_name}.</p>
+      </div>
+    </div>
   </body>
 </html>
 """
             messages.append(
                 Message(
-                    subject="Thanks for getting in touch!",
-                    recipients=[email],
-                    html=html_body,
+                    subject=f"New Inquiry: {clean_service} - {clean_name}",
+                    recipients=[admin_recipient],
+                    body=admin_plain,
+                    html=admin_html,
+                    reply_to=clean_email or None,
+                    charset="utf-8",
+                )
+            )
+
+        if clean_email:
+            user_plain = (
+                f"Hi {clean_name},\n\n"
+                f"Thank you for reaching out through my portfolio website.\n"
+                f"I have received your inquiry and will get back to you shortly.\n\n"
+                f"Summary of your inquiry:\n"
+                f"- Service: {clean_service}\n"
+                f"- Email: {clean_email}\n"
+                f"- Mobile: {clean_mobile}\n"
+                f"- Message: {clean_message}\n\n"
+                f"Best regards,\n{sender_name}\n"
+            )
+            user_html = f"""
+<!DOCTYPE html>
+<html>
+  <body style="margin:0; padding:24px; background-color:#f4f6fb; font-family:Arial, Helvetica, sans-serif; color:#1e293b;">
+    <div style="max-width:600px; margin:0 auto; background:#ffffff; border-radius:12px; border:1px solid #e2e8f0; overflow:hidden;">
+      <div style="background:#4a6cf7; padding:22px 24px; color:#ffffff;">
+        <div style="font-size:12px; text-transform:uppercase; letter-spacing:1px; color:#dbeafe; font-weight:bold;">Confirmation</div>
+        <h2 style="margin:6px 0 0; font-size:20px; font-weight:700;">Thank You for Getting in Touch</h2>
+      </div>
+      <div style="padding:24px; font-size:14px; line-height:1.65; color:#334155;">
+        <p style="margin:0 0 12px;">Hi <strong style="color:#0f172a;">{safe_name}</strong>,</p>
+        <p style="margin:0 0 16px;">Thank you for reaching out through my portfolio website. I have received your message and will get back to you as soon as possible.</p>
+        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px 16px; margin-bottom:18px;">
+          <div style="font-size:12px; font-weight:bold; text-transform:uppercase; color:#4a6cf7; margin-bottom:8px;">Submitted Details</div>
+          <table cellpadding="6" cellspacing="0" style="width:100%; border-collapse:collapse; font-size:13.5px;">
+            <tr><td style="width:110px; color:#64748b; font-weight:bold;">Service:</td><td style="color:#0f172a;">{safe_service}</td></tr>
+            <tr><td style="color:#64748b; font-weight:bold;">Email:</td><td style="color:#0f172a;">{safe_email}</td></tr>
+            <tr><td style="color:#64748b; font-weight:bold;">Mobile:</td><td style="color:#0f172a;">{safe_mobile}</td></tr>
+            <tr><td style="color:#64748b; font-weight:bold; vertical-align:top;">Message:</td><td style="color:#0f172a;">{safe_message_html}</td></tr>
+          </table>
+        </div>
+        <p style="margin:0;">Best regards,<br><strong style="color:#0f172a;">{safe_sender}</strong></p>
+      </div>
+    </div>
+  </body>
+</html>
+"""
+            messages.append(
+                Message(
+                    subject=f"Inquiry Received - {sender_name}",
+                    recipients=[clean_email],
+                    body=user_plain,
+                    html=user_html,
+                    reply_to=admin_recipient or None,
+                    charset="utf-8",
                 )
             )
 
@@ -343,14 +413,16 @@ class EmailService:
         target = (recipient or user or str(current_app.config.get("ADMIN_EMAIL") or "")).strip()
         if not target:
             return False, "Please provide a recipient email address."
+        sender_name = cls._sender_name()
         try:
             msg = Message(
-                subject="✅ ShubCodeX CMS — Test Email",
+                subject=f"Test Email - {sender_name} Portfolio CMS",
                 recipients=[target],
-                body="Your ShubCodeX Portfolio email configuration is working properly!",
+                body=f"Your {sender_name} Portfolio email configuration is working properly.",
+                charset="utf-8",
             )
             cls._send_batch([msg])
-            return True, f"Test email sent successfully to {target}!"
+            return True, f"Test email sent successfully to {target}."
         except smtplib.SMTPAuthenticationError:
             return (
                 False,

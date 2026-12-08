@@ -374,7 +374,7 @@ def contact():
     return jsonify(
         {
             "status": "success",
-            "message": "Form data saved and emails sent." if (sheet_ok and email_ok) else "Inquiry received and saved.",
+            "message": "Thank you for reaching out. I will get back to you soon.",
             "sheet_saved": sheet_ok,
             "email_sent": email_ok,
             "data": {
@@ -417,17 +417,15 @@ def send_daily_summary():
         if not configured and not current_app.config.get("MAIL_SUPPRESS_SEND"):
             return reason, 503
 
-        body = f"""
-📊 Daily Summary - {today}
-
-👀 Visitors: {visit_count}
-📬 Contact Submissions: {contact_count}
-
-Open your Admin Dashboard or Google Sheet for details.
-"""
+        body = (
+            f"Daily Portfolio Summary - {today}\n\n"
+            f"Visitors Today: {visit_count}\n"
+            f"Contact Submissions Today: {contact_count}\n\n"
+            "Open your Admin Dashboard or Google Sheet for details.\n"
+        )
         recipient = str(current_app.config.get("MAIL_USERNAME") or current_app.config.get("ADMIN_EMAIL") or "").strip()
         ok, send_err = EmailService.send_single_email(
-            subject=f"📈 Daily Summary - {today}",
+            subject=f"Daily Summary - {today}",
             recipients=[recipient],
             body=body,
         )

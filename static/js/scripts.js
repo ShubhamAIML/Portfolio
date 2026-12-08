@@ -483,7 +483,6 @@ function showToast(options) {
     const toast = document.createElement('div');
     toast.className = `toast-item toast-${type}`;
     toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
-    toast.style.setProperty('--toast-duration', `${duration}ms`);
     toast.innerHTML = `
         <div class="toast-icon"><i class="${iconClass}"></i></div>
         <div class="toast-body">
@@ -491,7 +490,6 @@ function showToast(options) {
             ${message ? `<p class="toast-text">${esc(message)}</p>` : ''}
         </div>
         <button type="button" class="toast-close" aria-label="Dismiss notification">&times;</button>
-        <div class="toast-progress"></div>
     `;
 
     let closed = false;
@@ -513,10 +511,8 @@ function showToast(options) {
     let timerId = setTimeout(dismiss, duration);
     toast.addEventListener('mouseenter', () => {
         clearTimeout(timerId);
-        toast.classList.add('toast-paused');
     });
     toast.addEventListener('mouseleave', () => {
-        toast.classList.remove('toast-paused');
         timerId = setTimeout(dismiss, 1800);
     });
 }
@@ -560,8 +556,8 @@ if (contactForm) {
         .then(data => {
             showToast({
                 type: 'success',
-                title: 'Message Sent Successfully!',
-                message: data.message || "Thank you for reaching out. I'll get back to you soon!",
+                title: 'Message Sent',
+                message: data.message || 'Thank you for reaching out. I will get back to you soon.',
             });
             contactForm.reset();
             toggleMobileNumber('');

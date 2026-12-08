@@ -4639,3 +4639,132 @@ html[data-theme="light"] .ai-fill-status.is-error {
     box-shadow: 0 0 0 3px rgba(109, 141, 255, 0.25) !important;
     transition: box-shadow 0.3s ease, border-color 0.3s ease;
 }
+
+/* ---------- SCREENSHOTS REORDER ORGANIZER ---------- */
+.screenshots-organizer {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.shot-sort-card {
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    overflow: hidden;
+    cursor: grab;
+    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+}
+
+.shot-sort-card:hover {
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-soft);
+}
+
+.shot-sort-card.is-dragging {
+    opacity: 0.45;
+    transform: scale(0.97);
+    cursor: grabbing;
+}
+
+.shot-sort-card.is-drop-target {
+    border-color: var(--accent-start);
+    box-shadow: 0 0 0 2px rgba(109, 141, 255, 0.35);
+}
+
+.shot-sort-thumb {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    background: #0b0e1b;
+    overflow: hidden;
+}
+
+.shot-sort-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.shot-order-badge {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #ffffff;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.shot-drag-grip {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    color: #ffffff;
+    background: rgba(15, 23, 42, 0.78);
+}
+
+.shot-sort-footer {
+    padding: 8px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.shot-sort-label {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+}
+
+.shot-sort-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.shot-act-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10.5px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.shot-act-btn:hover:not(:disabled) {
+    border-color: var(--accent-start);
+    color: var(--accent-start);
+}
+
+.shot-act-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.shot-act-btn.is-danger:hover:not(:disabled) {
+    border-color: rgba(239, 68, 68, 0.65);
+    color: #ef4444;
+}

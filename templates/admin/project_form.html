@@ -151,12 +151,21 @@
             </div>
             <div class="form-group full">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
-                    <label class="form-label" for="projScreenshots" style="margin:0;">Additional Screenshot URLs (one per line or comma-separated)</label>
-                    <button type="button" class="btn btn-secondary btn-sm" id="uploadScreenshotsBtn">
-                        <i class="fas fa-images"></i> Upload Screenshots
-                    </button>
+                    <label class="form-label" for="projScreenshots" style="margin:0;">Project Screenshots &amp; Display Order</label>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                        <button type="button" class="btn btn-ghost btn-sm" id="clearScreenshotsBtn" style="display:none;" title="Remove all screenshots">
+                            <i class="fas fa-trash-can"></i> Clear All
+                        </button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="uploadScreenshotsBtn">
+                            <i class="fas fa-images"></i> Upload Screenshots
+                        </button>
+                    </div>
                 </div>
-                <textarea id="projScreenshots" class="form-textarea" rows="2" placeholder="https://res.cloudinary.com/... or https://drive.google.com/file/d/.../view">{{ project.screenshots | join('\n') }}</textarea>
+                <div class="screenshots-organizer" id="screenshotsOrganizer" style="display:none;"></div>
+                <div class="form-help" id="screenshotsOrganizerHint" style="display:none; margin-bottom:8px;">
+                    Drag &amp; drop cards (or use <i class="fas fa-arrow-left"></i> / <i class="fas fa-arrow-right"></i> buttons) to set the exact carousel order (#1, #2, #3...).
+                </div>
+                <textarea id="projScreenshots" class="form-textarea" rows="2" placeholder="https://res.cloudinary.com/... or https://drive.google.com/file/d/.../view (one per line)">{{ project.screenshots | join('\n') }}</textarea>
             </div>
             <div class="form-group full">
                 <label class="form-label" for="projImageAlt">Thumbnail Alt Text</label>
@@ -572,10 +581,149 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
+    const screenshotsTextarea = document.getElementById("projScreenshots");
+    const screenshotsOrganizer = document.getElementById("screenshotsOrganizer");
+    const screenshotsHint = document.getElementById("screenshotsOrganizerHint");
+    const clearScreenshotsBtn = document.getElementById("clearScreenshotsBtn");
+
+    function parseScreenshotUrls(raw) {
+        return String(raw || "")
+            .split(/\n+|,(?=\s*(?:https?:\/\/|\/|static\/|\.\.\/static\/))/)
+            .map(s => s.trim())
+            .filter(Boolean);
+    }
+
+    function setScreenshotUrls(list) {
+        if (!screenshotsTextarea) return;
+        screenshotsTextarea.value = list.join("\n");
+        renderScreenshotsOrganizer();
+    }
+
+    let draggedShotIndex = null;
+
+    function renderScreenshotsOrganizer() {
+        if (!screenshotsTextarea || !screenshotsOrganizer) return;
+        const urls = parseScreenshotUrls(screenshotsTextarea.value);
+        if (clearScreenshotsBtn) {
+            clearScreenshotsBtn.style.display = urls.length ? "inline-flex" : "none";
+        }
+        if (!urls.length) {
+            screenshotsOrganizer.style.display = "none";
+            screenshotsOrganizer.innerHTML = "";
+            if (screenshotsHint) screenshotsHint.style.display = "none";
+            return;
+        }
+        screenshotsOrganizer.style.display = "grid";
+        if (screenshotsHint) screenshotsHint.style.display = "block";
+
+        screenshotsOrganizer.innerHTML = urls.map((url, idx) => {
+            const previewUrl = (window.normalizeDriveImageUrl ? window.normalizeDriveImageUrl(url) : url) || window.EMPTY_IMAGE_PLACEHOLDER;
+            const label = url.split("/").pop().split("?")[0] || `Screenshot ${idx + 1}`;
+            return `
+                <div class="shot-sort-card" draggable="true" data-index="${idx}">
+                    <div class="shot-sort-thumb">
+                        <span class="shot-order-badge">#${idx + 1}</span>
+                        <span class="shot-drag-grip" title="Drag to reorder"><i class="fas fa-grip-vertical"></i></span>
+                        <img src="${window.escapeHtml(previewUrl)}" alt="Screenshot ${idx + 1}" loading="lazy">
+                    </div>
+                    <div class="shot-sort-footer">
+                        <span class="shot-sort-label" title="${window.escapeHtml(url)}">${window.escapeHtml(label)}</span>
+                        <div class="shot-sort-actions">
+                            <button type="button" class="shot-act-btn" data-action="left" data-index="${idx}" title="Move Earlier" ${idx === 0 ? "disabled" : ""}>
+                                <i class="fas fa-arrow-left"></i>
+                            </button>
+                            <button type="button" class="shot-act-btn" data-action="right" data-index="${idx}" title="Move Later" ${idx === urls.length - 1 ? "disabled" : ""}>
+                                <i class="fas fa-arrow-right"></i>
+                            </button>
+                            <button type="button" class="shot-act-btn is-danger" data-action="remove" data-index="${idx}" title="Remove Screenshot">
+                                <i class="fas fa-xmark"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join("");
+
+        screenshotsOrganizer.querySelectorAll("img").forEach((imgEl) => {
+            imgEl.addEventListener("error", function () {
+                this.src = window.EMPTY_IMAGE_PLACEHOLDER;
+            }, { once: true });
+        });
+
+        screenshotsOrganizer.querySelectorAll(".shot-sort-card").forEach((card) => {
+            card.addEventListener("dragstart", function (e) {
+                draggedShotIndex = parseInt(this.dataset.index, 10);
+                this.classList.add("is-dragging");
+                if (e.dataTransfer) {
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData("text/plain", String(draggedShotIndex));
+                }
+            });
+            card.addEventListener("dragend", function () {
+                draggedShotIndex = null;
+                screenshotsOrganizer.querySelectorAll(".shot-sort-card").forEach(c => {
+                    c.classList.remove("is-dragging", "is-drop-target");
+                });
+            });
+            card.addEventListener("dragover", function (e) {
+                e.preventDefault();
+                if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+                if (parseInt(this.dataset.index, 10) !== draggedShotIndex) {
+                    this.classList.add("is-drop-target");
+                }
+            });
+            card.addEventListener("dragleave", function () {
+                this.classList.remove("is-drop-target");
+            });
+            card.addEventListener("drop", function (e) {
+                e.preventDefault();
+                this.classList.remove("is-drop-target");
+                const targetIdx = parseInt(this.dataset.index, 10);
+                if (draggedShotIndex === null || Number.isNaN(targetIdx) || draggedShotIndex === targetIdx) return;
+                const list = parseScreenshotUrls(screenshotsTextarea.value);
+                const [moved] = list.splice(draggedShotIndex, 1);
+                if (!moved) return;
+                list.splice(targetIdx, 0, moved);
+                setScreenshotUrls(list);
+            });
+        });
+
+        screenshotsOrganizer.querySelectorAll(".shot-act-btn").forEach((btn) => {
+            btn.addEventListener("click", function () {
+                const action = this.dataset.action;
+                const idx = parseInt(this.dataset.index, 10);
+                const list = parseScreenshotUrls(screenshotsTextarea.value);
+                if (Number.isNaN(idx) || idx < 0 || idx >= list.length) return;
+                if (action === "left" && idx > 0) {
+                    const tmp = list[idx - 1];
+                    list[idx - 1] = list[idx];
+                    list[idx] = tmp;
+                } else if (action === "right" && idx < list.length - 1) {
+                    const tmp = list[idx + 1];
+                    list[idx + 1] = list[idx];
+                    list[idx] = tmp;
+                } else if (action === "remove") {
+                    list.splice(idx, 1);
+                }
+                setScreenshotUrls(list);
+            });
+        });
+    }
+
+    if (screenshotsTextarea) {
+        screenshotsTextarea.addEventListener("input", renderScreenshotsOrganizer);
+        screenshotsTextarea.addEventListener("change", renderScreenshotsOrganizer);
+    }
+    if (clearScreenshotsBtn) {
+        clearScreenshotsBtn.addEventListener("click", function () {
+            setScreenshotUrls([]);
+        });
+    }
+    renderScreenshotsOrganizer();
+
     const uploadScreenshotsBtn = document.getElementById("uploadScreenshotsBtn");
     if (uploadScreenshotsBtn) {
         uploadScreenshotsBtn.addEventListener("click", function () {
-            const textarea = document.getElementById("projScreenshots");
             openUploadModal({
                 title: "Project Screenshots",
                 subtitle: "Upload screenshot images or pick existing ones from Media Library (Max 5 MB each)",
@@ -585,14 +733,14 @@ document.addEventListener("DOMContentLoaded", function () {
                 fieldName: "image",
                 mediaKind: "image",
                 onUploaded: function (results) {
-                    const existingSet = new Set(textarea.value.split(/\n+/).map(s => s.trim()).filter(Boolean));
+                    const currentList = parseScreenshotUrls(screenshotsTextarea.value);
+                    const existingSet = new Set(currentList);
                     const urls = (results || []).map(r => r && r.url).filter(u => u && !existingSet.has(u));
                     if (!urls.length) {
                         showToast("Selected screenshot(s) are already listed.");
                         return;
                     }
-                    const cur = textarea.value.trim();
-                    textarea.value = cur ? `${cur}\n${urls.join("\n")}` : urls.join("\n");
+                    setScreenshotUrls(currentList.concat(urls));
                     const fromLib = results.every(r => r && r.fromLibrary);
                     const hasWarn = results.some(r => r && r.warning);
                     showToast(fromLib ? `Added ${urls.length} screenshot(s) from Media Library!` : (hasWarn ? `Uploaded ${urls.length} screenshot(s) locally.` : `Uploaded ${urls.length} screenshot(s) to Cloudinary!`));
