@@ -27,6 +27,7 @@ from services.auth_service import (
 from services.email_service import EmailService
 from services.gemini_project_service import GeminiServiceError
 from services.google_sheets import SheetsServiceError
+from services.reels_service import fetch_instagram_reel_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -755,6 +756,201 @@ _register_collection_api("experience", "experience_service", "Experience")
 _register_collection_api("education", "education_service", "Education")
 _register_collection_api("services", "services_cms_service", "Service")
 _register_collection_api("ongoing", "ongoing_projects_service", "Ongoing Project")
+_register_collection_api("reels", "reels_service", "AI Reel")
+
+
+@admin_bp.route("/reels")
+@admin_required
+def reels_page():
+    ext = current_app.extensions
+    force = parse_bool(request.args.get("refresh", False))
+    needs_hydration = (
+        not force
+        and ext["sheets_client"].is_cms_configured()
+        and ext["reels_service"].get_cached_only() is None
+    )
+    items = ext["reels_service"].list_all(force_refresh=True)[0] if force else (
+        [] if needs_hydration else ext["reels_service"].list_all()[0]
+    )
+    return render_template(
+        "admin/reels.html",
+        active_nav="reels",
+        items=items,
+        warning=None,
+        needs_hydration=needs_hydration,
+        sheets_configured=ext["sheets_client"].is_cms_configured(),
+    )
+
+
+@admin_bp.route("/content")
+@admin_required
+def content_page():
+    ext = current_app.extensions
+    force = parse_bool(request.args.get("refresh", False))
+    needs_hydration = (
+        not force
+        and ext["sheets_client"].is_cms_configured()
+        and ext["content_pages_service"].get_cached_only() is None
+    )
+    if force:
+        items = ext["content_pages_service"].list_admin_summary(force_refresh=True)[0]
+    elif needs_hydration:
+        items = []
+    else:
+        items = ext["content_pages_service"].list_admin_summary()[0]
+
+    base_url = request.host_url.rstrip("/")
+    for it in items:
+        it["share_url"] = f"{base_url}/content/{it['slug']}"
+        it["share_path"] = f"/content/{it['slug']}"
+
+    return render_template(
+        "admin/content.html",
+        active_nav="content",
+        items=items,
+        warning=None,
+        needs_hydration=needs_hydration,
+        sheets_configured=ext["sheets_client"].is_cms_configured(),
+    )
+
+
+@admin_bp.route("/api/reels/inspect", methods=["POST"])
+@api_admin_required
+@csrf_protected
+def api_inspect_reel():
+    payload = request.get_json(silent=True) or {}
+    reel_url = str(payload.get("url", "")).strip()
+    try:
+        meta = fetch_instagram_reel_metadata(reel_url)
+        return jsonify({"status": "success", **meta})
+    except ValueError as exc:
+        return _json_error(str(exc), 400)
+
+
+@admin_bp.route("/api/dashboard/extras", methods=["GET"])
+@api_admin_required
+def api_dashboard_extras():
+    ext = current_app.extensions
+    reels, reels_err = ext["reels_service"].list_all()
+    content_items, content_err = ext["content_pages_service"].list_admin_summary()
+    base_url = request.host_url.rstrip("/")
+    for it in content_items:
+        it["share_url"] = f"{base_url}/content/{it['slug']}"
+        it["share_path"] = f"/content/{it['slug']}"
+    return jsonify(
+        {
+            "status": "success",
+            "reels": reels,
+            "content_pages": content_items,
+            "warning": reels_err or content_err,
+        }
+    )
+
+
+@admin_bp.route("/api/content-pages", methods=["GET"])
+@api_admin_required
+def api_list_content_pages():
+    ext = current_app.extensions
+    force = parse_bool(request.args.get("refresh", False))
+    items, warning = ext["content_pages_service"].list_admin_summary(force_refresh=force)
+    base_url = request.host_url.rstrip("/")
+    for it in items:
+        it["share_url"] = f"{base_url}/content/{it['slug']}"
+        it["share_path"] = f"/content/{it['slug']}"
+    return jsonify({"status": "success", "items": items, "warning": warning})
+
+
+@admin_bp.route("/api/content-pages/upload", methods=["POST"])
+@api_admin_required
+@csrf_protected
+def api_upload_content_page():
+    ext = current_app.extensions
+    svc = ext["content_pages_service"]
+    img_svc = ext["image_service"]
+    try:
+        file_obj = request.files.get("html_file") or request.files.get("file")
+        if file_obj is not None:
+            fname = str(file_obj.filename or "").strip()
+            ext_part = fname.rsplit(".", 1)[1].lower() if "." in fname else ""
+            if ext_part not in {"html", "htm"}:
+                return _json_error("Only .html or .htm files are allowed.", 400)
+            raw_bytes = file_obj.read()
+            title = str(request.form.get("title", "")).strip()
+            slug = str(request.form.get("slug", "")).strip()
+        else:
+            payload = request.get_json(silent=True) or {}
+            html_body = str(payload.get("html_content", "") or "")
+            raw_bytes = html_body.encode("utf-8")
+            fname = str(payload.get("filename", "") or "page.html").strip()
+            title = str(payload.get("title", "")).strip()
+            slug = str(payload.get("slug", "")).strip()
+
+        created = svc.create_from_upload(
+            title=title,
+            raw_bytes=raw_bytes,
+            filename=fname,
+            slug=slug,
+            image_service=img_svc,
+        )
+        summary = {
+            "id": created["id"],
+            "title": created["title"],
+            "slug": created["slug"],
+            "filename": created["filename"],
+            "storage_url": created.get("storage_url", ""),
+            "size_bytes": created.get("size_bytes", 0),
+            "status": created.get("status", "active"),
+            "created_at": created.get("created_at", ""),
+            "updated_at": created.get("updated_at", ""),
+            "share_url": url_for("public.view_content_page", slug=created["slug"], _external=True),
+            "share_path": f"/content/{created['slug']}",
+        }
+        return jsonify({"status": "success", "message": "HTML content page uploaded & share link ready!", "item": summary}), 201
+    except (ValueError, SheetsServiceError) as exc:
+        return _json_error(str(exc), 400 if isinstance(exc, ValueError) else 503)
+
+
+@admin_bp.route("/api/content-pages/<item_id>", methods=["PUT", "PATCH"])
+@api_admin_required
+@csrf_protected
+def api_update_content_page(item_id: str):
+    svc = current_app.extensions["content_pages_service"]
+    payload = request.get_json(silent=True) or {}
+    existing = svc.get_by_id(item_id)
+    if not existing:
+        return _json_error(f"Content page '{item_id}' not found.", 404)
+    merged = {**existing, **payload}
+    if payload.get("slug") and payload.get("slug") != existing.get("slug"):
+        merged["slug"] = svc.ensure_unique_slug(str(payload["slug"]), exclude_id=item_id)
+    try:
+        updated = svc.update(item_id, merged)
+        return jsonify(
+            {
+                "status": "success",
+                "message": "Content page updated.",
+                "item": {
+                    **{k: v for k, v in updated.items() if k != "html_content"},
+                    "share_url": url_for("public.view_content_page", slug=updated["slug"], _external=True),
+                    "share_path": f"/content/{updated['slug']}",
+                },
+            }
+        )
+    except (ValueError, SheetsServiceError) as exc:
+        return _json_error(str(exc), 400 if isinstance(exc, ValueError) else 503)
+
+
+@admin_bp.route("/api/content-pages/<item_id>", methods=["DELETE"])
+@admin_bp.route("/api/content-pages/<item_id>/delete", methods=["POST"])
+@api_admin_required
+@csrf_protected
+def api_delete_content_page(item_id: str):
+    try:
+        deleted = current_app.extensions["content_pages_service"].delete(item_id)
+        if not deleted:
+            return _json_error(f"Content page '{item_id}' not found.", 404)
+        return jsonify({"status": "success", "message": "Content page deleted."})
+    except SheetsServiceError as exc:
+        return _json_error(str(exc), 503)
 
 
 def _guess_categories_from_technologies(technologies: list[str]) -> list[str]:
@@ -914,6 +1110,8 @@ def api_seed_sheets():
             "Education": ext["education_service"].seed_defaults(overwrite=overwrite),
             "Services": ext["services_cms_service"].seed_defaults(overwrite=overwrite),
             "OngoingProjects": ext["ongoing_projects_service"].seed_defaults(overwrite=overwrite),
+            "Reels": ext["reels_service"].seed_defaults(overwrite=overwrite),
+            "ContentPages": ext["content_pages_service"].seed_defaults(overwrite=overwrite),
             "Settings": ext["settings_service"].seed_default(overwrite=overwrite),
         }
         counts.update(ext["analytics_service"].seed_worksheets())
@@ -960,6 +1158,22 @@ def api_upload_file():
     except Exception as exc:
         logger.error("File upload failed: %s", exc)
         return _json_error(f"File upload failed: {exc}", 500)
+
+
+@admin_bp.route("/api/videos/upload", methods=["POST"])
+@api_admin_required
+@csrf_protected
+def api_upload_video():
+    image_service = current_app.extensions["image_service"]
+    file_obj = request.files.get("video") or request.files.get("file")
+    try:
+        result = image_service.save_uploaded_video(file_obj)
+        return jsonify({"status": "success", **result})
+    except ValueError as exc:
+        return _json_error(str(exc), 400)
+    except Exception as exc:
+        logger.error("Video upload failed: %s", exc)
+        return _json_error(f"Video upload failed: {exc}", 500)
 
 
 @admin_bp.route("/api/cloudinary/test", methods=["POST"])

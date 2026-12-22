@@ -40,6 +40,12 @@
                 <a href="{{ url_for('admin.ongoing_page') }}" class="nav-item {{ 'active' if active_nav == 'ongoing' }}">
                     <i class="fas fa-bars-progress"></i><span>Ongoing Projects</span>
                 </a>
+                <a href="{{ url_for('admin.reels_page') }}" class="nav-item {{ 'active' if active_nav == 'reels' }}">
+                    <i class="fab fa-instagram"></i><span>AI Reels</span>
+                </a>
+                <a href="{{ url_for('admin.content_page') }}" class="nav-item {{ 'active' if active_nav == 'content' }}">
+                    <i class="fas fa-file-code"></i><span>Content Pages</span>
+                </a>
                 <a href="{{ url_for('admin.profile_page') }}" class="nav-item {{ 'active' if active_nav == 'profile' }}">
                     <i class="fas fa-user-astronaut"></i><span>Profile</span>
                 </a>

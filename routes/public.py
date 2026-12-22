@@ -7,7 +7,7 @@ import logging
 import re
 import threading
 from typing import Any, cast
-from flask import Blueprint, current_app, jsonify, render_template, request, session
+from flask import Blueprint, Response, abort, current_app, jsonify, render_template, request, session
 import requests  # pyrefly: ignore[untyped-import]
 
 from models.schemas import CONTACTS_HEADERS, PROJECT_CATEGORIES, VISITORS_HEADERS, parse_project_video
@@ -161,6 +161,7 @@ def _public_cms_context() -> dict:
     edu_cached = _cached_or_snapshot(ext["education_service"], "cms:education")
     srv_cached = _cached_or_snapshot(ext["services_cms_service"], "cms:services")
     ong_cached = _cached_or_snapshot(ext["ongoing_projects_service"], "cms:ongoing")
+    reels_cached = _cached_or_snapshot(ext["reels_service"], "cms:reels")
     proj_cached = _cached_or_snapshot(ext["project_service"], ext["project_service"].CACHE_KEY)
 
     settings_cached = ext["settings_service"].get_cached_only()
@@ -179,6 +180,7 @@ def _public_cms_context() -> dict:
         "education": sheets_configured and edu_cached is None,
         "services": sheets_configured and srv_cached is None,
         "ongoing_projects": sheets_configured and ong_cached is None,
+        "reels": sheets_configured and reels_cached is None,
         "settings": sheets_configured and settings_cached is None,
         "projects": sheets_configured and proj_cached is None,
     }
@@ -195,6 +197,7 @@ def _public_cms_context() -> dict:
     education = ext["education_service"]._filter_public(edu_cached) if edu_cached is not None else []
     services = ext["services_cms_service"]._filter_public(srv_cached) if srv_cached is not None else []
     ongoing_projects = ext["ongoing_projects_service"]._filter_public(ong_cached) if ong_cached is not None else []
+    reels = ext["reels_service"]._filter_public(reels_cached) if reels_cached is not None else []
     settings = settings_cached if settings_cached is not None else ext["settings_service"].default_data
 
     project_service = ext["project_service"]
@@ -224,6 +227,7 @@ def _public_cms_context() -> dict:
         "education": education,
         "services": services,
         "ongoing_projects": ongoing_projects,
+        "reels": reels,
         "settings": settings,
         "projects": ssr_projects,
         "featured_projects": ssr_featured_projects,
@@ -453,3 +457,55 @@ def send_daily_summary():
         return "Summary email sent."
     except Exception as exc:
         return f"Error sending summary: {exc}", 500
+
+
+@public_bp.route("/media/reel-thumb/<reel_id>")
+def reel_thumbnail_proxy(reel_id: str):
+    """Safely serve a published reel's thumbnail (prevents Instagram CDN cross-origin blocking)."""
+    reels = current_app.extensions["reels_service"].list_public()
+    match = next((r for r in reels if str(r.get("id", "")) == str(reel_id)), None)
+    if not match or not match.get("thumbnail_url"):
+        abort(404)
+
+    thumb_url = str(match["thumbnail_url"]).strip()
+    if not thumb_url.startswith(("http://", "https://")):
+        abort(404)
+
+    cache = current_app.extensions["cache_service"]
+    cache_key = f"reel_thumb:{reel_id}"
+    cached = cache.get(cache_key)
+    if isinstance(cached, dict) and cached.get("body"):
+        resp = Response(cached["body"], status=200, mimetype=cached.get("ctype") or "image/jpeg")
+        resp.headers["Cache-Control"] = "public, max-age=3600"
+        return resp
+
+    try:
+        upstream = requests.get(
+            thumb_url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                "Referer": "https://www.instagram.com/",
+            },
+            timeout=8,
+        )
+        ctype = (upstream.headers.get("Content-Type") or "image/jpeg").split(";")[0].strip().lower()
+        if not upstream.ok or not ctype.startswith("image/") or len(upstream.content) > 5 * 1024 * 1024:
+            abort(404)
+        cache.set(cache_key, {"body": upstream.content, "ctype": ctype})
+        resp = Response(upstream.content, status=200, mimetype=ctype)
+        resp.headers["Cache-Control"] = "public, max-age=3600"
+        return resp
+    except requests.RequestException:
+        abort(404)
+
+
+@public_bp.route("/content/<slug>")
+def view_content_page(slug: str):
+    """Serve an uploaded HTML content page directly when a shared link is opened."""
+    resolved = current_app.extensions["content_pages_service"].resolve_public_html(slug)
+    if not resolved:
+        abort(404)
+    _, html_text = resolved
+    resp = Response(html_text, status=200, mimetype="text/html; charset=utf-8")
+    resp.headers["Cache-Control"] = "public, max-age=120"
+    return resp

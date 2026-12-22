@@ -740,6 +740,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 const education = Array.isArray(data.education) ? data.education : [];
                 const experience = Array.isArray(data.experience) ? data.experience : [];
                 const ongoing = Array.isArray(data.ongoing_projects) ? data.ongoing_projects : [];
+                const reels = Array.isArray(data.reels) ? data.reels : [];
                 const services = Array.isArray(data.services) ? data.services : [];
 
                 if (settings.site_title || profile.full_name) {
@@ -843,6 +844,57 @@ document.addEventListener('DOMContentLoaded', function() {
                         </div>
                     `).join('');
                     adjustOngoingProjects();
+                }
+
+                const reelsSection = document.getElementById('ai-reels');
+                const reelsGrid = document.getElementById('aiReelsGrid');
+                if (reelsSection && reelsGrid) {
+                    if (!reels.length) {
+                        reelsSection.classList.add('is-hidden');
+                        reelsGrid.innerHTML = '';
+                    } else {
+                        reelsSection.classList.remove('is-hidden');
+                        reelsGrid.innerHTML = reels.map(reel => {
+                            const thumbSrc = reel.thumbnail_url ? `/media/reel-thumb/${encodeURIComponent(reel.id || '')}` : '';
+                            const posterAttr = thumbSrc ? `poster="${esc(thumbSrc)}"` : '';
+                            const frameHtml = reel.video_url ? `
+                                <div class="ai-reel-player" data-reel-player>
+                                    <video src="${esc(reel.video_url)}" ${posterAttr} playsinline preload="metadata"></video>
+                                    <button type="button" class="ai-reel-center-play" aria-label="Play or pause ${esc(reel.title)}"><i class="fas fa-play"></i></button>
+                                    <div class="ai-reel-controls">
+                                        <button type="button" class="ai-reel-play-btn" aria-label="Play or pause"><i class="fas fa-play"></i></button>
+                                        <input type="range" class="ai-reel-seek" min="0" max="100" value="0" aria-label="Seek">
+                                        <button type="button" class="ai-reel-vol-btn" aria-label="Mute or unmute"><i class="fas fa-volume-high"></i></button>
+                                        <input type="range" class="ai-reel-vol-slider" min="0" max="100" value="100" aria-label="Volume control">
+                                        <button type="button" class="ai-reel-fs-btn" aria-label="Fullscreen"><i class="fas fa-expand"></i></button>
+                                    </div>
+                                </div>
+                            ` : (thumbSrc ? `
+                                <div class="ai-reel-poster-stage" data-embed-url="${esc(reel.embed_url)}">
+                                    <img src="${esc(thumbSrc)}" alt="${esc(reel.title)}" loading="lazy" class="ai-reel-poster-img">
+                                    <button type="button" class="ai-reel-center-play ai-reel-embed-trigger" aria-label="Play ${esc(reel.title)}"><i class="fas fa-play"></i></button>
+                                    <span class="ai-reel-ig-chip"><i class="fab fa-instagram"></i> Reel</span>
+                                </div>
+                            ` : `
+                                <div class="ai-reel-poster-stage has-inline-embed">
+                                    <iframe class="ai-reel-embed-iframe" src="${esc(reel.embed_url)}" title="${esc(reel.title)}" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe>
+                                </div>
+                            `);
+                            return `
+                                <article class="ai-reel-card">
+                                    <div class="ai-reel-frame ${reel.video_url ? 'has-direct-video' : 'is-embed-reel'}">${frameHtml}</div>
+                                    <div class="ai-reel-meta">
+                                        <span class="ai-reel-topic"><i class="fas fa-sparkles"></i> ${esc(reel.topic || 'AI Education')}</span>
+                                        <h3 class="ai-reel-title">${esc(reel.title)}</h3>
+                                        ${reel.caption ? `<p class="ai-reel-caption">${esc(reel.caption)}</p>` : ''}
+                                    </div>
+                                </article>
+                            `;
+                        }).join('');
+                        if (typeof window.initAiReelsPlayers === 'function') {
+                            window.initAiReelsPlayers(reelsGrid);
+                        }
+                    }
                 }
 
                 const srvBox = document.getElementById('servicesContainer');
@@ -1178,64 +1230,378 @@ document.addEventListener('DOMContentLoaded', function () {
     const triggers = Array.from(document.querySelectorAll('.pd-lightbox-trigger'));
     if (!lightbox || !triggers.length) return;
 
+    const lbStage = lightbox.querySelector('.pd-lightbox-stage');
     const lbImg = document.getElementById('pdLightboxImg');
     const lbCaption = document.getElementById('pdLightboxCaption');
     const closeBtn = document.getElementById('pdLightboxClose');
     const prevBtn = document.getElementById('pdLightboxPrev');
     const nextBtn = document.getElementById('pdLightboxNext');
-    let currentIdx = 0;
+    const zoomOutBtn = document.getElementById('pdLightboxZoomOut');
+    const zoomResetBtn = document.getElementById('pdLightboxZoomReset');
+    const zoomInBtn = document.getElementById('pdLightboxZoomIn');
 
-    function showSlide(index) {
+    const MIN_ZOOM = 1;
+    const MAX_ZOOM = 4;
+    let currentIdx = 0;
+    let suppressBackdropUntil = 0;
+    let zoomScale = 1;
+    let panX = 0;
+    let panY = 0;
+
+    function clampPan(nextPanX, nextPanY, scale) {
+        if (!lbImg || scale <= 1.01) return { x: 0, y: 0 };
+        const baseW = lbImg.clientWidth || 1;
+        const baseH = lbImg.clientHeight || 1;
+        const maxX = Math.max(0, ((baseW * scale) - Math.min(baseW * 1.12, window.innerWidth * 0.9)) / 2 + baseW * 0.12);
+        const maxY = Math.max(0, ((baseH * scale) - Math.min(baseH * 1.12, window.innerHeight * 0.78)) / 2 + baseH * 0.12);
+        return {
+            x: Math.max(-maxX, Math.min(maxX, nextPanX)),
+            y: Math.max(-maxY, Math.min(maxY, nextPanY))
+        };
+    }
+
+    function applyZoomUI() {
+        const clamped = clampPan(panX, panY, zoomScale);
+        panX = clamped.x;
+        panY = clamped.y;
+        if (lbImg) {
+            lbImg.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${zoomScale})`;
+        }
+        const pct = Math.round(zoomScale * 100);
+        if (zoomResetBtn) zoomResetBtn.textContent = `${pct}%`;
+        if (zoomOutBtn) zoomOutBtn.disabled = zoomScale <= MIN_ZOOM + 0.01;
+        if (zoomInBtn) zoomInBtn.disabled = zoomScale >= MAX_ZOOM - 0.01;
+        if (lbStage) {
+            lbStage.style.cursor = zoomScale > 1.02 ? 'grab' : (triggers.length > 1 ? 'grab' : 'zoom-in');
+        }
+    }
+
+    function setZoom(nextScale, focusX, focusY) {
+        const clampedScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextScale));
+        if (clampedScale <= 1.02) {
+            zoomScale = 1;
+            panX = 0;
+            panY = 0;
+            applyZoomUI();
+            return;
+        }
+        if (typeof focusX === 'number' && typeof focusY === 'number' && lbImg) {
+            const rect = lbImg.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            const factor = clampedScale / zoomScale;
+            panX = (panX - (focusX - centerX) * (factor - 1));
+            panY = (panY - (focusY - centerY) * (factor - 1));
+        }
+        zoomScale = clampedScale;
+        applyZoomUI();
+    }
+
+    function resetZoom(immediate) {
+        if (immediate && lbStage) lbStage.classList.add('is-zoom-dragging');
+        zoomScale = 1;
+        panX = 0;
+        panY = 0;
+        applyZoomUI();
+        if (immediate && lbStage) {
+            requestAnimationFrame(() => lbStage.classList.remove('is-zoom-dragging'));
+        }
+    }
+
+    function resetStageTransform() {
+        if (!lbStage) return;
+        lbStage.classList.remove('is-dragging', 'is-zoom-dragging');
+        lbStage.style.transform = '';
+        lbStage.style.opacity = '';
+    }
+
+    function showSlide(index, animateDir) {
         currentIdx = (index + triggers.length) % triggers.length;
         const item = triggers[currentIdx];
         const src = item.getAttribute('data-lightbox-src') || '';
         const cap = item.getAttribute('data-lightbox-caption') || '';
-        if (lbImg) lbImg.src = src;
-        if (lbCaption) lbCaption.textContent = cap;
         const showNav = triggers.length > 1;
         if (prevBtn) prevBtn.style.display = showNav ? 'flex' : 'none';
         if (nextBtn) nextBtn.style.display = showNav ? 'flex' : 'none';
+        resetZoom(true);
+
+        if (!lbStage || !animateDir) {
+            if (lbImg) lbImg.src = src;
+            if (lbCaption) lbCaption.textContent = cap;
+            resetStageTransform();
+            return;
+        }
+
+        lbStage.classList.add('is-dragging');
+        lbStage.style.transform = `translate3d(${animateDir > 0 ? 52 : -52}px, 0, 0)`;
+        lbStage.style.opacity = '0';
+        if (lbImg) lbImg.src = src;
+        if (lbCaption) lbCaption.textContent = cap;
+
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                lbStage.classList.remove('is-dragging');
+                lbStage.style.transform = 'translate3d(0, 0, 0)';
+                lbStage.style.opacity = '1';
+            });
+        });
     }
 
     function openLightbox(index) {
-        showSlide(index);
+        showSlide(index, 0);
         lightbox.classList.add('open');
         document.body.style.overflow = 'hidden';
     }
 
     function closeLightbox() {
         lightbox.classList.remove('open');
+        resetZoom(true);
+        resetStageTransform();
         document.body.style.overflow = '';
     }
 
     triggers.forEach((btn, idx) => {
-        btn.addEventListener('click', function () {
+        btn.addEventListener('click', function (e) {
+            if (e.defaultPrevented) return;
             openLightbox(idx);
         });
     });
 
     if (closeBtn) closeBtn.addEventListener('click', closeLightbox);
-    if (prevBtn) prevBtn.addEventListener('click', () => showSlide(currentIdx - 1));
-    if (nextBtn) nextBtn.addEventListener('click', () => showSlide(currentIdx + 1));
+    if (prevBtn) prevBtn.addEventListener('click', () => showSlide(currentIdx - 1, -1));
+    if (nextBtn) nextBtn.addEventListener('click', () => showSlide(currentIdx + 1, 1));
+    if (zoomInBtn) zoomInBtn.addEventListener('click', () => setZoom(zoomScale + 0.5));
+    if (zoomOutBtn) zoomOutBtn.addEventListener('click', () => setZoom(zoomScale - 0.5));
+    if (zoomResetBtn) zoomResetBtn.addEventListener('click', () => resetZoom(false));
 
     lightbox.addEventListener('click', function (e) {
-        if (e.target === lightbox) closeLightbox();
+        if (Date.now() < suppressBackdropUntil) return;
+        if (e.target === lightbox && zoomScale <= 1.02) closeLightbox();
     });
+
+    // Desktop mouse-wheel zoom inside fullscreen Lightbox
+    lightbox.addEventListener('wheel', function (e) {
+        if (!lightbox.classList.contains('open')) return;
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+        setZoom(zoomScale * factor, e.clientX, e.clientY);
+    }, { passive: false });
+
+    // Desktop double-click toggle zoom (1x <-> 2.5x)
+    if (lbStage) {
+        lbStage.addEventListener('dblclick', function (e) {
+            if (e.target.closest && e.target.closest('button')) return;
+            if (zoomScale > 1.05) resetZoom(false);
+            else setZoom(2.5, e.clientX, e.clientY);
+        });
+    }
+
+    // Unified Phone Pinch-Zoom, Double-Tap Zoom, Pan-when-Zoomed, and Swipe-when-Unzoomed
+    if (lbStage) {
+        const activePointers = new Map();
+        let dragMode = null; // 'swipe' | 'pan' | 'pinch'
+        let startX = 0;
+        let startY = 0;
+        let startPanX = 0;
+        let startPanY = 0;
+        let swipeDx = 0;
+        let lockedAxis = null;
+        let didMove = false;
+        let pinchStartDist = 0;
+        let pinchStartScale = 1;
+        let pinchStartMid = { x: 0, y: 0 };
+        let lastTapTime = 0;
+        let lastTapX = 0;
+        let lastTapY = 0;
+
+        function getPinchMetrics() {
+            const pts = Array.from(activePointers.values());
+            const dx = pts[1].x - pts[0].x;
+            const dy = pts[1].y - pts[0].y;
+            return {
+                dist: Math.hypot(dx, dy) || 1,
+                mid: { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 }
+            };
+        }
+
+        function resetPointerState() {
+            dragMode = null;
+            lockedAxis = null;
+            swipeDx = 0;
+            didMove = false;
+            lbStage.classList.remove('is-dragging', 'is-zoom-dragging');
+        }
+
+        lightbox.addEventListener('pointerdown', function (e) {
+            if (!lightbox.classList.contains('open')) return;
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            if (e.target.closest && e.target.closest('button')) return;
+
+            activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+
+            if (activePointers.size === 2) {
+                const { dist, mid } = getPinchMetrics();
+                dragMode = 'pinch';
+                pinchStartDist = dist;
+                pinchStartScale = zoomScale;
+                pinchStartMid = mid;
+                startPanX = panX;
+                startPanY = panY;
+                didMove = true;
+                lbStage.style.transform = '';
+                lbStage.style.opacity = '';
+                lbStage.classList.remove('is-dragging');
+                lbStage.classList.add('is-zoom-dragging');
+                return;
+            }
+
+            if (activePointers.size === 1) {
+                startX = e.clientX;
+                startY = e.clientY;
+                startPanX = panX;
+                startPanY = panY;
+                swipeDx = 0;
+                lockedAxis = null;
+                didMove = false;
+                if (zoomScale > 1.02) {
+                    dragMode = 'pan';
+                    lbStage.classList.add('is-zoom-dragging');
+                } else {
+                    dragMode = triggers.length > 1 ? 'pending-swipe' : null;
+                }
+            }
+        });
+
+        window.addEventListener('pointermove', function (e) {
+            if (!activePointers.has(e.pointerId)) return;
+            activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+
+            if (dragMode === 'pinch' && activePointers.size >= 2) {
+                const { dist, mid } = getPinchMetrics();
+                const ratio = dist / pinchStartDist;
+                const nextScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, pinchStartScale * ratio));
+                if (nextScale <= 1.02) {
+                    zoomScale = 1;
+                    panX = 0;
+                    panY = 0;
+                } else {
+                    zoomScale = nextScale;
+                    panX = startPanX + (mid.x - pinchStartMid.x);
+                    panY = startPanY + (mid.y - pinchStartMid.y);
+                }
+                applyZoomUI();
+                return;
+            }
+
+            if (activePointers.size !== 1) return;
+            const dx = e.clientX - startX;
+            const dy = e.clientY - startY;
+            if (Math.hypot(dx, dy) > 6) didMove = true;
+
+            if (dragMode === 'pan') {
+                panX = startPanX + dx;
+                panY = startPanY + dy;
+                applyZoomUI();
+                return;
+            }
+
+            if (dragMode === 'pending-swipe' || dragMode === 'swipe') {
+                if (!lockedAxis) {
+                    if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+                    lockedAxis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+                    if (lockedAxis === 'y') {
+                        resetPointerState();
+                        return;
+                    }
+                    dragMode = 'swipe';
+                    lbStage.classList.add('is-dragging');
+                }
+                swipeDx = dx;
+                const fade = Math.max(0.42, 1 - Math.abs(dx) / 420);
+                lbStage.style.transform = `translate3d(${dx}px, 0, 0)`;
+                lbStage.style.opacity = String(fade);
+            }
+        });
+
+        function handlePointerEnd(e, commit) {
+            if (!activePointers.has(e.pointerId)) return;
+            const endedPointer = activePointers.get(e.pointerId);
+            activePointers.delete(e.pointerId);
+
+            if (dragMode === 'pinch') {
+                if (activePointers.size === 1) {
+                    const rem = Array.from(activePointers.values())[0];
+                    startX = rem.x;
+                    startY = rem.y;
+                    startPanX = panX;
+                    startPanY = panY;
+                    dragMode = zoomScale > 1.02 ? 'pan' : null;
+                } else if (activePointers.size === 0) {
+                    suppressBackdropUntil = Date.now() + 260;
+                    resetPointerState();
+                }
+                return;
+            }
+
+            if (dragMode === 'pan') {
+                suppressBackdropUntil = Date.now() + 260;
+                resetPointerState();
+                return;
+            }
+
+            if (dragMode === 'swipe') {
+                suppressBackdropUntil = Date.now() + 260;
+                const dx = swipeDx;
+                resetPointerState();
+                if (commit && Math.abs(dx) > 52 && triggers.length > 1) {
+                    const nextDir = dx < 0 ? 1 : -1;
+                    showSlide(currentIdx + nextDir, nextDir);
+                } else {
+                    lbStage.style.transform = 'translate3d(0, 0, 0)';
+                    lbStage.style.opacity = '1';
+                }
+                return;
+            }
+
+            // Mobile touch double-tap toggle zoom (1x <-> 2.5x)
+            if (commit && !didMove && endedPointer && endedPointer.type !== 'mouse') {
+                const now = Date.now();
+                const nearPrev = Math.hypot(endedPointer.x - lastTapX, endedPointer.y - lastTapY) < 34;
+                if (now - lastTapTime < 280 && nearPrev) {
+                    lastTapTime = 0;
+                    if (zoomScale > 1.05) resetZoom(false);
+                    else setZoom(2.5, endedPointer.x, endedPointer.y);
+                } else {
+                    lastTapTime = now;
+                    lastTapX = endedPointer.x;
+                    lastTapY = endedPointer.y;
+                }
+            }
+            resetPointerState();
+        }
+
+        window.addEventListener('pointerup', (e) => handlePointerEnd(e, true));
+        window.addEventListener('pointercancel', (e) => handlePointerEnd(e, false));
+    }
 
     document.addEventListener('keydown', function (e) {
         if (!lightbox.classList.contains('open')) return;
         if (e.key === 'Escape') closeLightbox();
-        else if (e.key === 'ArrowLeft') showSlide(currentIdx - 1);
-        else if (e.key === 'ArrowRight') showSlide(currentIdx + 1);
+        else if (e.key === 'ArrowLeft') showSlide(currentIdx - 1, -1);
+        else if (e.key === 'ArrowRight') showSlide(currentIdx + 1, 1);
+        else if (e.key === '+' || e.key === '=') setZoom(zoomScale + 0.5);
+        else if (e.key === '-') setZoom(zoomScale - 0.5);
+        else if (e.key === '0') resetZoom(false);
     });
 });
 
-// Hero Screenshots Auto-Carousel (auto-slides, pauses on hover/touch, click opens Lightbox)
+// Hero Screenshots Auto-Carousel (smooth pointer/finger drag + auto-slide, click opens Lightbox)
 document.addEventListener('DOMContentLoaded', function () {
     const carousel = document.getElementById('pdMediaCarousel');
     if (!carousel) return;
 
     const slideCount = parseInt(carousel.getAttribute('data-slide-count') || '1', 10) || 1;
+    const viewport = carousel.querySelector('.pd-carousel-viewport');
     const track = document.getElementById('pdCarouselTrack');
     const prevBtn = document.getElementById('pdCarouselPrev');
     const nextBtn = document.getElementById('pdCarouselNext');
@@ -1247,11 +1613,11 @@ document.addEventListener('DOMContentLoaded', function () {
     let idx = 0;
     let timer = null;
     let isPaused = false;
-    let touchStartX = 0;
+    let suppressClickUntil = 0;
 
     function goTo(nextIdx) {
         idx = (nextIdx + slideCount) % slideCount;
-        track.style.transform = `translateX(-${idx * 100}%)`;
+        track.style.transform = `translate3d(-${idx * 100}%, 0, 0)`;
         if (counterEl) counterEl.textContent = `${idx + 1} / ${slideCount}`;
         dots.forEach((d, i) => d.classList.toggle('active', i === idx));
     }
@@ -1282,19 +1648,90 @@ document.addEventListener('DOMContentLoaded', function () {
     carousel.addEventListener('focusin', () => { isPaused = true; stopAuto(); });
     carousel.addEventListener('focusout', () => { isPaused = false; startAuto(); });
 
-    carousel.addEventListener('touchstart', (e) => {
-        isPaused = true;
-        stopAuto();
-        if (e.touches && e.touches[0]) touchStartX = e.touches[0].clientX;
-    }, { passive: true });
-    carousel.addEventListener('touchend', (e) => {
-        if (e.changedTouches && e.changedTouches[0]) {
-            const dx = e.changedTouches[0].clientX - touchStartX;
-            if (Math.abs(dx) > 40) goTo(dx < 0 ? idx + 1 : idx - 1);
+    // Smooth real-time pointer/finger drag to change slides
+    if (viewport) {
+        let activePointerId = null;
+        let startX = 0;
+        let startY = 0;
+        let dragDx = 0;
+        let viewportW = 1;
+        let isDragging = false;
+        let lockedAxis = null;
+
+        function finishDrag(commit, pointerType) {
+            if (activePointerId === null) return;
+            activePointerId = null;
+            viewport.classList.remove('is-dragging');
+            if (isDragging) {
+                suppressClickUntil = Date.now() + 260;
+                const threshold = Math.min(72, viewportW * 0.16);
+                if (commit && Math.abs(dragDx) > threshold) {
+                    goTo(dragDx < 0 ? idx + 1 : idx - 1);
+                } else {
+                    goTo(idx);
+                }
+            }
+            isDragging = false;
+            lockedAxis = null;
+            dragDx = 0;
+            if (pointerType === 'mouse' && carousel.matches(':hover')) {
+                isPaused = true;
+                stopAuto();
+            } else {
+                isPaused = false;
+                startAuto();
+            }
         }
-        isPaused = false;
-        startAuto();
-    }, { passive: true });
+
+        viewport.addEventListener('click', function (e) {
+            if (Date.now() < suppressClickUntil) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+        }, true);
+
+        viewport.addEventListener('pointerdown', function (e) {
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            if (e.target.closest && e.target.closest('.pd-carousel-arrow')) return;
+            isPaused = true;
+            stopAuto();
+            activePointerId = e.pointerId;
+            startX = e.clientX;
+            startY = e.clientY;
+            dragDx = 0;
+            viewportW = viewport.clientWidth || 1;
+            isDragging = false;
+            lockedAxis = null;
+        });
+
+        window.addEventListener('pointermove', function (e) {
+            if (e.pointerId !== activePointerId) return;
+            const dx = e.clientX - startX;
+            const dy = e.clientY - startY;
+            if (!lockedAxis) {
+                if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+                lockedAxis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+                if (lockedAxis === 'y') {
+                    finishDrag(false, e.pointerType);
+                    return;
+                }
+                isDragging = true;
+                viewport.classList.add('is-dragging');
+            }
+            dragDx = dx;
+            track.style.transform = `translate3d(calc(-${idx * 100}% + ${dx}px), 0, 0)`;
+        });
+
+        window.addEventListener('pointerup', function (e) {
+            if (e.pointerId !== activePointerId) return;
+            finishDrag(true, e.pointerType);
+        });
+
+        window.addEventListener('pointercancel', function (e) {
+            if (e.pointerId !== activePointerId) return;
+            finishDrag(false, e.pointerType);
+        });
+    }
 
     startAuto();
 });
@@ -1376,7 +1813,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const settingsBtn = root.querySelector('.pd-yt-settings-btn');
         const settingsMenu = root.querySelector('.pd-yt-settings-menu');
         const fsBtn = root.querySelector('.pd-yt-fs-btn');
-        const muteBtn = root.querySelector('.pd-yt-mute-opt');
+        const volToggleBtn = root.querySelector('.pd-yt-vol-toggle');
+        const volSlider = root.querySelector('.pd-yt-vol-slider');
+        const volValueEl = root.querySelector('.pd-yt-vol-value');
         const captionsBtn = root.querySelector('.pd-yt-captions-opt');
         const captionsLabelEl = root.querySelector('.pd-yt-captions-label');
         const qualityListEl = root.querySelector('.pd-yt-quality-list');
@@ -1400,6 +1839,28 @@ document.addEventListener('DOMContentLoaded', function () {
         let selectedQuality = 'hd1080';
         let selectedRate = 1;
         let captionsEnabled = false;
+        let currentVolume = 100;
+        let lastNonZeroVolume = 100;
+
+        function syncVolumeUI(vol, muted) {
+            const effective = muted ? 0 : Math.max(0, Math.min(100, Math.round(vol)));
+            currentVolume = effective;
+            if (effective > 0) lastNonZeroVolume = effective;
+            if (volSlider) {
+                volSlider.value = String(effective);
+                volSlider.style.setProperty('--vol-pct', `${effective}%`);
+            }
+            if (volValueEl) {
+                volValueEl.textContent = `${effective}%`;
+            }
+            if (volToggleBtn) {
+                const iconCls = effective === 0
+                    ? 'fas fa-volume-xmark'
+                    : (effective < 50 ? 'fas fa-volume-low' : 'fas fa-volume-high');
+                volToggleBtn.innerHTML = `<i class="${iconCls}"></i>`;
+                volToggleBtn.setAttribute('title', effective === 0 ? 'Unmute' : 'Mute');
+            }
+        }
 
         function applyInstantQuality(targetQuality) {
             selectedQuality = targetQuality || 'default';
@@ -1680,6 +2141,21 @@ document.addEventListener('DOMContentLoaded', function () {
                         }
                     } catch (_) {}
                     updateQualityLabel('hd1080');
+                    try {
+                        if (typeof ytPlayer.setVolume === 'function') {
+                            if (currentVolume === 0) {
+                                ytPlayer.setVolume(0);
+                                if (typeof ytPlayer.mute === 'function') ytPlayer.mute();
+                            } else {
+                                if (typeof ytPlayer.unMute === 'function') ytPlayer.unMute();
+                                ytPlayer.setVolume(currentVolume);
+                            }
+                        }
+                        syncVolumeUI(
+                            typeof ytPlayer.getVolume === 'function' ? ytPlayer.getVolume() : currentVolume,
+                            typeof ytPlayer.isMuted === 'function' ? ytPlayer.isMuted() : currentVolume === 0
+                        );
+                    } catch (_) {}
                 },
                 onApiChange: function () {
                     if (!captionsEnabled) applyCaptionState();
@@ -1858,15 +2334,48 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         });
 
-        if (muteBtn) {
-            muteBtn.addEventListener('click', function () {
-                if (!ytPlayer || typeof ytPlayer.isMuted !== 'function') return;
-                if (ytPlayer.isMuted()) {
-                    ytPlayer.unMute();
-                    this.innerHTML = '<i class="fas fa-volume-high"></i> <span>Mute Audio</span>';
+        syncVolumeUI(100, false);
+
+        if (volSlider) {
+            ['pointerdown', 'click'].forEach(ev => {
+                volSlider.addEventListener(ev, e => e.stopPropagation());
+            });
+            volSlider.addEventListener('input', function () {
+                const val = Math.max(0, Math.min(100, parseInt(this.value || '0', 10) || 0));
+                syncVolumeUI(val, val === 0);
+                if (!ytPlayer) return;
+                try {
+                    if (val === 0) {
+                        if (typeof ytPlayer.setVolume === 'function') ytPlayer.setVolume(0);
+                        if (typeof ytPlayer.mute === 'function') ytPlayer.mute();
+                    } else {
+                        if (typeof ytPlayer.isMuted === 'function' && ytPlayer.isMuted() && typeof ytPlayer.unMute === 'function') {
+                            ytPlayer.unMute();
+                        }
+                        if (typeof ytPlayer.setVolume === 'function') ytPlayer.setVolume(val);
+                    }
+                } catch (_) {}
+            });
+        }
+
+        if (volToggleBtn) {
+            volToggleBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                const isMutedNow = currentVolume === 0 || (ytPlayer && typeof ytPlayer.isMuted === 'function' && ytPlayer.isMuted());
+                if (isMutedNow) {
+                    const restore = lastNonZeroVolume > 0 ? lastNonZeroVolume : 100;
+                    syncVolumeUI(restore, false);
+                    if (ytPlayer) {
+                        try {
+                            if (typeof ytPlayer.unMute === 'function') ytPlayer.unMute();
+                            if (typeof ytPlayer.setVolume === 'function') ytPlayer.setVolume(restore);
+                        } catch (_) {}
+                    }
                 } else {
-                    ytPlayer.mute();
-                    this.innerHTML = '<i class="fas fa-volume-xmark"></i> <span>Unmute Audio</span>';
+                    syncVolumeUI(0, true);
+                    if (ytPlayer && typeof ytPlayer.mute === 'function') {
+                        try { ytPlayer.mute(); } catch (_) {}
+                    }
                 }
             });
         }
@@ -1920,3 +2429,137 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 });
+
+// AI Educational Reels Player (Custom Video Play/Pause + Volume Slider + Inline Instagram Embed)
+(function () {
+    function pauseOtherReels(exceptVideo) {
+        document.querySelectorAll('.ai-reel-player video').forEach(v => {
+            if (v !== exceptVideo && !v.paused) {
+                v.pause();
+            }
+        });
+    }
+
+    function initAiReelsPlayers(scope) {
+        const root = scope || document;
+
+        root.querySelectorAll('.ai-reel-player[data-reel-player]').forEach(playerEl => {
+            if (playerEl.dataset.reelBound === 'true') return;
+            playerEl.dataset.reelBound = 'true';
+
+            const video = playerEl.querySelector('video');
+            const centerBtn = playerEl.querySelector('.ai-reel-center-play');
+            const playBtn = playerEl.querySelector('.ai-reel-play-btn');
+            const seekEl = playerEl.querySelector('.ai-reel-seek');
+            const volBtn = playerEl.querySelector('.ai-reel-vol-btn');
+            const volSlider = playerEl.querySelector('.ai-reel-vol-slider');
+            const fsBtn = playerEl.querySelector('.ai-reel-fs-btn');
+
+            if (!video) return;
+
+            let lastVol = 100;
+
+            function syncPlayState() {
+                const playing = !video.paused && !video.ended;
+                playerEl.classList.toggle('is-playing', playing);
+                const iconHtml = playing ? '<i class="fas fa-pause"></i>' : '<i class="fas fa-play"></i>';
+                if (playBtn) playBtn.innerHTML = iconHtml;
+                if (centerBtn) centerBtn.innerHTML = iconHtml;
+            }
+
+            function syncVol(val) {
+                const clamped = Math.max(0, Math.min(100, Math.round(val)));
+                if (clamped > 0) lastVol = clamped;
+                video.volume = clamped / 100;
+                video.muted = clamped === 0;
+                if (volSlider) {
+                    volSlider.value = String(clamped);
+                    volSlider.style.setProperty('--vol-pct', `${clamped}%`);
+                }
+                if (volBtn) {
+                    const cls = clamped === 0 ? 'fas fa-volume-xmark' : (clamped < 50 ? 'fas fa-volume-low' : 'fas fa-volume-high');
+                    volBtn.innerHTML = `<i class="${cls}"></i>`;
+                }
+            }
+
+            function togglePlay() {
+                if (video.paused || video.ended) {
+                    pauseOtherReels(video);
+                    video.play().catch(() => {});
+                } else {
+                    video.pause();
+                }
+            }
+
+            if (centerBtn) centerBtn.addEventListener('click', togglePlay);
+            if (playBtn) playBtn.addEventListener('click', togglePlay);
+            video.addEventListener('click', togglePlay);
+            video.addEventListener('play', syncPlayState);
+            video.addEventListener('pause', syncPlayState);
+            video.addEventListener('ended', syncPlayState);
+
+            video.addEventListener('timeupdate', () => {
+                if (!seekEl || !video.duration) return;
+                seekEl.value = String(Math.round((video.currentTime / video.duration) * 100));
+            });
+
+            if (seekEl) {
+                seekEl.addEventListener('input', function () {
+                    if (!video.duration) return;
+                    video.currentTime = (parseFloat(this.value || '0') / 100) * video.duration;
+                });
+            }
+
+            if (volSlider) {
+                volSlider.addEventListener('input', function () {
+                    syncVol(parseInt(this.value || '0', 10) || 0);
+                });
+            }
+
+            if (volBtn) {
+                volBtn.addEventListener('click', function () {
+                    if (video.muted || video.volume === 0) syncVol(lastVol > 0 ? lastVol : 100);
+                    else syncVol(0);
+                });
+            }
+
+            if (fsBtn) {
+                fsBtn.addEventListener('click', function () {
+                    if (document.fullscreenElement === playerEl && document.exitFullscreen) {
+                        document.exitFullscreen().catch(() => {});
+                    } else if (playerEl.requestFullscreen) {
+                        playerEl.requestFullscreen().catch(() => {});
+                    } else if (video.webkitEnterFullscreen) {
+                        video.webkitEnterFullscreen();
+                    }
+                });
+            }
+
+            syncVol(100);
+            syncPlayState();
+        });
+
+        root.querySelectorAll('.ai-reel-poster-stage[data-embed-url]').forEach(stage => {
+            if (stage.dataset.reelBound === 'true') return;
+            stage.dataset.reelBound = 'true';
+
+            const trigger = stage.querySelector('.ai-reel-embed-trigger');
+            const embedUrl = stage.getAttribute('data-embed-url');
+            if (!trigger || !embedUrl) return;
+
+            trigger.addEventListener('click', function () {
+                pauseOtherReels(null);
+                const iframe = document.createElement('iframe');
+                iframe.className = 'ai-reel-embed-iframe';
+                iframe.src = embedUrl;
+                iframe.setAttribute('allow', 'autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share');
+                iframe.setAttribute('allowfullscreen', 'true');
+                stage.innerHTML = '';
+                stage.appendChild(iframe);
+            });
+        });
+    }
+
+    window.initAiReelsPlayers = initAiReelsPlayers;
+    document.addEventListener('DOMContentLoaded', () => initAiReelsPlayers(document));
+})();

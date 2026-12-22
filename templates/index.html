@@ -308,6 +308,71 @@
         </div>
     </section>
 
+    <!-- AI Educational Reels Section -->
+    <section id="ai-reels" class="{{ 'is-hidden' if (not reels and not cold_sections.reels) }}">
+        <div class="container">
+            <div class="section-title" data-aos="fade-up" data-aos-duration="1000">
+                <h2>AI Educational <span>Reels</span></h2>
+                <p>Short vertical AI tutorials, concepts, and hands-on demos straight from Instagram.</p>
+            </div>
+            <div class="ai-reels-grid" id="aiReelsGrid">
+                {% if cold_sections.reels %}
+                <div class="pub-skeleton-card"></div>
+                <div class="pub-skeleton-card"></div>
+                <div class="pub-skeleton-card"></div>
+                {% else %}
+                {% for reel in reels %}
+                {% set thumb_src = ('/media/reel-thumb/' + reel.id) if reel.thumbnail_url else empty_image_url %}
+                <article class="ai-reel-card" data-aos="fade-up" data-aos-duration="600" data-aos-delay="{{ loop.index * 60 }}">
+                    <div class="ai-reel-frame {{ 'has-direct-video' if reel.video_url else 'is-embed-reel' }}">
+                        {% if reel.video_url %}
+                        <div class="ai-reel-player" data-reel-player>
+                            <video src="{{ reel.video_url }}" poster="{{ thumb_src }}" playsinline preload="metadata"></video>
+                            <button type="button" class="ai-reel-center-play" aria-label="Play or pause {{ reel.title }}">
+                                <i class="fas fa-play"></i>
+                            </button>
+                            <div class="ai-reel-controls">
+                                <button type="button" class="ai-reel-play-btn" aria-label="Play or pause">
+                                    <i class="fas fa-play"></i>
+                                </button>
+                                <input type="range" class="ai-reel-seek" min="0" max="100" value="0" aria-label="Seek">
+                                <button type="button" class="ai-reel-vol-btn" aria-label="Mute or unmute" title="Mute / Unmute">
+                                    <i class="fas fa-volume-high"></i>
+                                </button>
+                                <input type="range" class="ai-reel-vol-slider" min="0" max="100" value="100" aria-label="Volume control">
+                                <button type="button" class="ai-reel-fs-btn" aria-label="Fullscreen" title="Fullscreen">
+                                    <i class="fas fa-expand"></i>
+                                </button>
+                            </div>
+                        </div>
+                        {% elif reel.thumbnail_url %}
+                        <div class="ai-reel-poster-stage" data-embed-url="{{ reel.embed_url }}">
+                            <img src="{{ thumb_src }}" alt="{{ reel.title }}" loading="lazy" class="ai-reel-poster-img">
+                            <button type="button" class="ai-reel-center-play ai-reel-embed-trigger" aria-label="Play {{ reel.title }}">
+                                <i class="fas fa-play"></i>
+                            </button>
+                            <span class="ai-reel-ig-chip"><i class="fab fa-instagram"></i> Reel</span>
+                        </div>
+                        {% else %}
+                        <div class="ai-reel-poster-stage has-inline-embed">
+                            <iframe class="ai-reel-embed-iframe" src="{{ reel.embed_url }}" title="{{ reel.title }}" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe>
+                        </div>
+                        {% endif %}
+                    </div>
+                    <div class="ai-reel-meta">
+                        <span class="ai-reel-topic"><i class="fas fa-sparkles"></i> {{ reel.topic or 'AI Education' }}</span>
+                        <h3 class="ai-reel-title">{{ reel.title }}</h3>
+                        {% if reel.caption %}
+                        <p class="ai-reel-caption">{{ reel.caption }}</p>
+                        {% endif %}
+                    </div>
+                </article>
+                {% endfor %}
+                {% endif %}
+            </div>
+        </div>
+    </section>
+
     <!-- Services Section -->
     <section id="services">
         <div class="container">

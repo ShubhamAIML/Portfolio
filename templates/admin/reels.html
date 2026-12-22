@@ -1,0 +1,420 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}AI Educational Reels{% endblock %}
+{% block page_title %}AI Educational Reels{% endblock %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-ghost btn-sm" id="refreshReelsBtn" title="Sync from Google Sheets">
+    <i class="fas fa-rotate"></i> <span class="topbar-btn-label">Refresh</span>
+</button>
+{% endblock %}
+
+{% block content %}
+<div class="two-col-grid">
+    <div class="panel-card">
+        <div class="panel-header">
+            <div>
+                <div class="panel-title">Instagram Educational Reels (<span id="reelsCount">{{ items|length }}</span>)</div>
+                <div class="form-help">Drag cards via <i class="fas fa-grip-vertical"></i> to reorder how AI Reels appear on your portfolio.</div>
+            </div>
+        </div>
+
+        <div class="save-order-banner" id="saveReelsOrderBanner">
+            <div style="display:flex; align-items:center; gap:10px; font-size:13.5px;">
+                <i class="fas fa-arrows-up-down-left-right" style="color:var(--accent-start);"></i>
+                <span>Reels order changed.</span>
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button type="button" class="btn btn-ghost btn-sm" id="discardReelsOrderBtn">Reset</button>
+                <button type="button" class="btn btn-primary btn-sm" id="saveReelsOrderBannerBtn"><i class="fas fa-check"></i> Save Order</button>
+            </div>
+        </div>
+
+        <div id="reelsListContainer" data-needs-hydration="{{ 'true' if needs_hydration else 'false' }}">
+            {% if needs_hydration %}
+            <div class="skeleton-stack">
+                <div class="skeleton-card"></div>
+                <div class="skeleton-card"></div>
+            </div>
+            {% elif items %}
+            <div class="cms-board is-compact" id="reelsBoard">
+                {% for item in items %}
+                <div class="cms-item-card is-compact reel-cms-row" data-id="{{ item.id }}">
+                    <div class="skill-drag-compact">
+                        <button type="button" class="drag-handle" title="Drag to reorder"><i class="fas fa-grip-vertical"></i></button>
+                        <span class="order-pill">#<span class="reel-order-index">{{ loop.index }}</span></span>
+                    </div>
+
+                    <div class="reel-cms-thumb">
+                        <img src="{{ item.thumbnail_url or empty_image_url }}" alt="{{ item.title }}" loading="lazy" draggable="false">
+                    </div>
+
+                    <div class="cms-item-body">
+                        <div class="cms-item-head">
+                            <h3>{{ item.title }}</h3>
+                            <span class="badge badge-{{ item.status }}">{{ item.status }}</span>
+                            <span class="badge badge-featured">{{ item.topic or 'AI Education' }}</span>
+                        </div>
+                        <div class="cms-item-sub">
+                            {% if item.instagram_url %}
+                            <span style="color:var(--accent-start);"><i class="fab fa-instagram"></i> Instagram Reel</span>
+                            {% endif %}
+                            {% if item.video_url %}
+                            <span style="color:var(--success);"><i class="fas fa-sliders"></i> Direct MP4 (Custom Volume + Controls)</span>
+                            {% endif %}
+                        </div>
+                        {% if item.caption %}
+                        <p class="cms-item-desc">{{ item.caption }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div class="action-group">
+                        <button type="button" class="btn btn-secondary btn-sm edit-reel-btn" data-item='{{ item|tojson }}' title="Edit">
+                            <i class="fas fa-pen"></i>
+                        </button>
+                        <button type="button" class="btn btn-danger btn-sm delete-reel-btn" data-id="{{ item.id }}" data-title="{{ item.title }}" title="Delete Permanently">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state"><i class="fab fa-instagram"></i><p>No AI educational reels added yet. Paste your first Instagram Reel link on the right.</p></div>
+            {% endif %}
+        </div>
+    </div>
+
+    <form class="panel-card sticky-preview" id="reelForm">
+        <div class="panel-header">
+            <div class="panel-title" id="reelFormTitle">Add AI Reel</div>
+            <button type="button" class="btn btn-ghost btn-sm" id="resetReelBtn" style="display:none;">Cancel</button>
+        </div>
+        <input type="hidden" id="reelId">
+
+        <div class="form-group">
+            <label class="form-label" for="reelIgUrl">Instagram Reel Link</label>
+            <div style="display:flex; gap:8px;">
+                <input type="url" id="reelIgUrl" class="form-input" placeholder="https://www.instagram.com/reel/... or /share/...">
+                <button type="button" class="btn btn-secondary btn-sm" id="inspectReelBtn" title="Fetch Instagram cover thumbnail & metadata">
+                    <i class="fas fa-wand-magic-sparkles"></i> Fetch
+                </button>
+            </div>
+            <div class="form-help" id="reelInspectMsg">Paste your Instagram Reel or Share link and click Fetch to load the live preview.</div>
+        </div>
+        <div id="reelLivePreview" class="is-hidden" style="margin-bottom:12px;"></div>
+
+        <div class="form-group">
+            <label class="form-label" for="reelTitle">Reel Title *</label>
+            <input type="text" id="reelTitle" class="form-input" placeholder="e.g. How Transformers Attention Works in 60s" required>
+        </div>
+
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="reelTopic">AI Topic Tag</label>
+                <input type="text" id="reelTopic" class="form-input" value="AI Education" placeholder="LLMs / RAG / Computer Vision">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="reelStatus">Status</label>
+                <select id="reelStatus" class="form-select">
+                    <option value="published">Published</option>
+                    <option value="draft">Draft</option>
+                    <option value="archived">Archived</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="reelThumbUrl">Thumbnail Image URL</label>
+            <div style="display:flex; gap:8px; align-items:center;">
+                <input type="url" id="reelThumbUrl" class="form-input" placeholder="Auto-fetched or upload cover thumbnail">
+                <button type="button" class="btn btn-secondary btn-sm" id="uploadReelThumbBtn" title="Upload Thumbnail">
+                    <i class="fas fa-image"></i>
+                </button>
+            </div>
+            <input type="file" id="reelThumbFileInput" accept="image/*" style="display:none;">
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="reelVideoUrl">Direct MP4 Video URL (Optional — enables custom Volume Slider + Play/Pause)</label>
+            <div style="display:flex; gap:8px; align-items:center;">
+                <input type="url" id="reelVideoUrl" class="form-input" placeholder="Optional MP4 URL (or upload short video)">
+                <button type="button" class="btn btn-secondary btn-sm" id="uploadReelVideoBtn" title="Upload MP4/WebM Video">
+                    <i class="fas fa-video"></i>
+                </button>
+            </div>
+            <input type="file" id="reelVideoFileInput" accept="video/mp4,video/webm,video/quicktime" style="display:none;">
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="reelCaption">Short Caption (Optional)</label>
+            <textarea id="reelCaption" class="form-textarea" rows="2" placeholder="1-line key takeaway for viewers..."></textarea>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block" id="saveReelBtn">
+            <i class="fas fa-floppy-disk"></i> Save AI Reel
+        </button>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const form = document.getElementById("reelForm");
+    const listContainer = document.getElementById("reelsListContainer");
+    const countEl = document.getElementById("reelsCount");
+    const inspectBtn = document.getElementById("inspectReelBtn");
+    const inspectMsg = document.getElementById("reelInspectMsg");
+    const resetBtn = document.getElementById("resetReelBtn");
+
+    function esc(s) {
+        return String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    }
+
+    function fillForm(item) {
+        document.getElementById("reelId").value = item.id || "";
+        document.getElementById("reelTitle").value = item.title || "";
+        document.getElementById("reelTopic").value = item.topic || "AI Education";
+        document.getElementById("reelIgUrl").value = item.instagram_url || "";
+        document.getElementById("reelThumbUrl").value = item.thumbnail_url || "";
+        document.getElementById("reelVideoUrl").value = item.video_url || "";
+        document.getElementById("reelCaption").value = item.caption || "";
+        document.getElementById("reelStatus").value = item.status || "published";
+        document.getElementById("reelFormTitle").textContent = item.id ? "Edit AI Reel" : "Add AI Reel";
+        if (resetBtn) resetBtn.style.display = item.id ? "inline-flex" : "none";
+    }
+
+    if (resetBtn) {
+        resetBtn.addEventListener("click", function () {
+            form.reset();
+            fillForm({});
+        });
+    }
+
+    function bindDrag() {
+        const board = document.getElementById("reelsBoard");
+        if (!board || typeof initSmoothReorder !== "function") return;
+        initSmoothReorder({
+            container: board,
+            itemSelector: ".cms-item-card",
+            banner: document.getElementById("saveReelsOrderBanner"),
+            saveBtn: document.getElementById("saveReelsOrderBannerBtn"),
+            discardBtn: document.getElementById("discardReelsOrderBtn"),
+            indexSelector: ".reel-order-index",
+            onSaveOrder: async function (ids) {
+                const res = await adminFetch("/admin/api/reels/reorder", {
+                    method: "POST",
+                    body: JSON.stringify({ ordered_ids: ids })
+                });
+                showToast(res.message, "success");
+            }
+        });
+    }
+
+    function bindButtons() {
+        document.querySelectorAll(".edit-reel-btn").forEach(btn => {
+            btn.addEventListener("click", function () {
+                const item = JSON.parse(this.getAttribute("data-item") || "{}");
+                fillForm(item);
+                form.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            });
+        });
+        document.querySelectorAll(".delete-reel-btn").forEach(btn => {
+            btn.addEventListener("click", async function () {
+                const id = this.getAttribute("data-id");
+                const title = this.getAttribute("data-title");
+                const ok = await showConfirmModal({
+                    title: "Delete AI Reel?",
+                    message: `Remove "${title}" from your portfolio & Google Sheets?`,
+                    confirmText: "Delete",
+                    variant: "danger"
+                });
+                if (!ok) return;
+                try {
+                    const res = await adminFetch(`/admin/api/reels/${encodeURIComponent(id)}`, { method: "DELETE" });
+                    showToast(res.message, "success");
+                    await reloadReels();
+                } catch (err) {
+                    showToast(err.message, "error");
+                }
+            });
+        });
+        bindDrag();
+    }
+
+    async function reloadReels(forceRefresh) {
+        try {
+            const res = await adminFetch(`/admin/api/reels${forceRefresh ? "?refresh=1" : ""}`);
+            const items = res.items || [];
+            if (countEl) countEl.textContent = items.length;
+            if (!items.length) {
+                listContainer.innerHTML = '<div class="empty-state"><i class="fab fa-instagram"></i><p>No AI educational reels added yet. Paste your first Instagram Reel link on the right.</p></div>';
+                return;
+            }
+            listContainer.innerHTML = `<div class="cms-board is-compact" id="reelsBoard">${items.map((item, idx) => `
+                <div class="cms-item-card is-compact reel-cms-row" data-id="${esc(item.id)}">
+                    <div class="skill-drag-compact">
+                        <button type="button" class="drag-handle" title="Drag to reorder"><i class="fas fa-grip-vertical"></i></button>
+                        <span class="order-pill">#<span class="reel-order-index">${idx + 1}</span></span>
+                    </div>
+                    <div class="reel-cms-thumb">
+                        <img src="${esc(item.thumbnail_url || window.EMPTY_IMAGE_PLACEHOLDER)}" alt="${esc(item.title)}" loading="lazy" draggable="false">
+                    </div>
+                    <div class="cms-item-body">
+                        <div class="cms-item-head">
+                            <h3>${esc(item.title)}</h3>
+                            <span class="badge badge-${esc(item.status)}">${esc(item.status)}</span>
+                            <span class="badge badge-featured">${esc(item.topic || "AI Education")}</span>
+                        </div>
+                        <div class="cms-item-sub">
+                            ${item.instagram_url ? '<span style="color:var(--accent-start);"><i class="fab fa-instagram"></i> Instagram Reel</span>' : ""}
+                            ${item.video_url ? '<span style="color:var(--success);"><i class="fas fa-sliders"></i> Direct MP4</span>' : ""}
+                        </div>
+                        ${item.caption ? `<p class="cms-item-desc">${esc(item.caption)}</p>` : ""}
+                    </div>
+                    <div class="action-group">
+                        <button type="button" class="btn btn-secondary btn-sm edit-reel-btn" data-item='${esc(JSON.stringify(item))}' title="Edit"><i class="fas fa-pen"></i></button>
+                        <button type="button" class="btn btn-danger btn-sm delete-reel-btn" data-id="${esc(item.id)}" data-title="${esc(item.title)}" title="Delete"><i class="fas fa-trash"></i></button>
+                    </div>
+                </div>
+            `).join("")}</div>`;
+            bindButtons();
+        } catch (err) {
+            showToast(err.message, "error");
+        }
+    }
+
+    if (inspectBtn) {
+        inspectBtn.addEventListener("click", async function () {
+            const igUrl = document.getElementById("reelIgUrl").value.trim();
+            if (!igUrl) {
+                showToast("Paste an Instagram Reel link first.", "warning");
+                return;
+            }
+            inspectBtn.disabled = true;
+            try {
+                const res = await adminFetch("/admin/api/reels/inspect", {
+                    method: "POST",
+                    button: inspectBtn,
+                    loadingText: "Fetching...",
+                    body: JSON.stringify({ url: igUrl })
+                });
+                if (res.instagram_url) document.getElementById("reelIgUrl").value = res.instagram_url;
+                if (res.thumbnail_url) document.getElementById("reelThumbUrl").value = res.thumbnail_url;
+                if (res.video_url) document.getElementById("reelVideoUrl").value = res.video_url;
+                if (res.caption && !document.getElementById("reelCaption").value.trim()) {
+                    document.getElementById("reelCaption").value = res.caption;
+                }
+                if (res.caption && !document.getElementById("reelTitle").value.trim()) {
+                    document.getElementById("reelTitle").value = res.caption.slice(0, 72);
+                } else if (res.shortcode && !document.getElementById("reelTitle").value.trim()) {
+                    document.getElementById("reelTitle").value = `AI Educational Reel (${res.shortcode})`;
+                }
+                const liveBox = document.getElementById("reelLivePreview");
+                if (liveBox && res.embed_url) {
+                    liveBox.classList.remove("is-hidden");
+                    liveBox.innerHTML = `<iframe src="${esc(res.embed_url)}" title="Instagram Reel Preview" style="width:100%; height:360px; border:1px solid var(--border-subtle); border-radius:12px; background:#000;" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+                }
+                if (inspectMsg) {
+                    inspectMsg.textContent = res.warning || "Fetched reel thumbnail & info cleanly!";
+                }
+                showToast(res.thumbnail_url ? "Reel info fetched!" : "Instagram Reel preview loaded!", "success");
+            } catch (err) {
+                showToast(err.message, "error");
+            } finally {
+                inspectBtn.disabled = false;
+            }
+        });
+    }
+
+    const thumbBtn = document.getElementById("uploadReelThumbBtn");
+    const thumbFile = document.getElementById("reelThumbFileInput");
+    if (thumbBtn && thumbFile) {
+        thumbBtn.addEventListener("click", () => thumbFile.click());
+        thumbFile.addEventListener("change", async function () {
+            if (!this.files || !this.files[0]) return;
+            const fd = new FormData();
+            fd.append("image", this.files[0]);
+            try {
+                const res = await adminFetch("/admin/api/images/upload", {
+                    method: "POST",
+                    button: thumbBtn,
+                    loadingText: "...",
+                    body: fd
+                });
+                document.getElementById("reelThumbUrl").value = res.url || "";
+                showToast("Thumbnail uploaded!", "success");
+            } catch (err) {
+                showToast(err.message, "error");
+            } finally {
+                thumbFile.value = "";
+            }
+        });
+    }
+
+    const vidBtn = document.getElementById("uploadReelVideoBtn");
+    const vidFile = document.getElementById("reelVideoFileInput");
+    if (vidBtn && vidFile) {
+        vidBtn.addEventListener("click", () => vidFile.click());
+        vidFile.addEventListener("change", async function () {
+            if (!this.files || !this.files[0]) return;
+            const fd = new FormData();
+            fd.append("video", this.files[0]);
+            try {
+                const res = await adminFetch("/admin/api/videos/upload", {
+                    method: "POST",
+                    button: vidBtn,
+                    loadingText: "...",
+                    body: fd
+                });
+                document.getElementById("reelVideoUrl").value = res.url || "";
+                showToast("Reel video uploaded!", "success");
+            } catch (err) {
+                showToast(err.message, "error");
+            } finally {
+                vidFile.value = "";
+            }
+        });
+    }
+
+    form.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const id = document.getElementById("reelId").value.trim();
+        const payload = {
+            title: document.getElementById("reelTitle").value.trim(),
+            topic: document.getElementById("reelTopic").value.trim() || "AI Education",
+            instagram_url: document.getElementById("reelIgUrl").value.trim(),
+            thumbnail_url: document.getElementById("reelThumbUrl").value.trim(),
+            video_url: document.getElementById("reelVideoUrl").value.trim(),
+            caption: document.getElementById("reelCaption").value.trim(),
+            status: document.getElementById("reelStatus").value,
+        };
+        try {
+            const url = id ? `/admin/api/reels/${encodeURIComponent(id)}` : "/admin/api/reels";
+            const res = await adminFetch(url, {
+                method: id ? "PUT" : "POST",
+                button: document.getElementById("saveReelBtn"),
+                loadingText: "Saving...",
+                body: JSON.stringify(payload)
+            });
+            showToast(res.message, "success");
+            form.reset();
+            fillForm({});
+            await reloadReels();
+        } catch (err) {
+            showToast(err.message, "error");
+        }
+    });
+
+    const refreshBtn = document.getElementById("refreshReelsBtn");
+    if (refreshBtn) {
+        refreshBtn.addEventListener("click", () => reloadReels(true));
+    }
+
+    bindButtons();
+    if (listContainer && listContainer.dataset.needsHydration === "true") {
+        reloadReels(false);
+    }
+});
+</script>
+{% endblock %}

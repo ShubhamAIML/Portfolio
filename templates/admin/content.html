@@ -1,0 +1,231 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Content Pages{% endblock %}
+{% block page_title %}Content — Shareable HTML Pages{% endblock %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-ghost btn-sm" id="refreshContentBtn" title="Sync from Google Sheets">
+    <i class="fas fa-rotate"></i> <span class="topbar-btn-label">Refresh</span>
+</button>
+{% endblock %}
+
+{% block content %}
+<div class="two-col-grid">
+    <div class="panel-card">
+        <div class="panel-header">
+            <div>
+                <div class="panel-title">Uploaded HTML Pages (<span id="contentListCount">{{ items|length }}</span>)</div>
+                <div class="form-help">Private to this Dashboard — only people with the direct share link can open these HTML pages.</div>
+            </div>
+        </div>
+
+        <div id="contentListContainer" data-needs-hydration="{{ 'true' if needs_hydration else 'false' }}">
+            {% if needs_hydration %}
+            <div class="skeleton-stack">
+                <div class="skeleton-card"></div>
+                <div class="skeleton-card"></div>
+            </div>
+            {% elif items %}
+            <div class="recent-proj-list">
+                {% for it in items %}
+                <div class="recent-proj-item" data-id="{{ it.id }}">
+                    <div class="recent-proj-left" style="min-width:0;">
+                        <div class="stat-icon-well" style="width:36px; height:36px; flex-shrink:0; color:var(--info);"><i class="fas fa-code"></i></div>
+                        <div style="min-width:0;">
+                            <div class="recent-proj-title">{{ it.title }}</div>
+                            <div class="form-help" style="margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                                <code>{{ it.share_path }}</code> · {{ ((it.size_bytes or 0) // 1024) or 1 }} KB
+                            </div>
+                        </div>
+                    </div>
+                    <div class="recent-proj-right">
+                        <span class="badge badge-{{ 'published' if it.status == 'active' else 'draft' }}">{{ it.status }}</span>
+                        <button type="button" class="btn btn-secondary btn-sm copy-content-link-btn" data-url="{{ it.share_url }}" title="Copy Shareable Link">
+                            <i class="fas fa-copy"></i> Copy Link
+                        </button>
+                        <a href="{{ it.share_path }}" target="_blank" class="btn btn-ghost btn-sm" title="Open HTML Page">
+                            <i class="fas fa-arrow-up-right-from-square"></i>
+                        </a>
+                        <button type="button" class="btn btn-danger btn-sm delete-content-item-btn" data-id="{{ it.id }}" data-title="{{ it.title }}" title="Delete">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state"><i class="fas fa-file-code"></i><p>No HTML files uploaded yet. Upload your first <code>.html</code> file on the right.</p></div>
+            {% endif %}
+        </div>
+    </div>
+
+    <form class="panel-card sticky-preview" id="contentUploadForm">
+        <div class="panel-header">
+            <div class="panel-title">Upload HTML &amp; Get Share Link</div>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="contentPageFile">HTML File (<code>.html</code> / <code>.htm</code>) *</label>
+            <div class="content-file-drop">
+                <input type="file" id="contentPageFile" accept=".html,.htm,text/html" class="content-file-input">
+                <div class="content-file-label" id="contentPageFileLabel">
+                    <i class="fas fa-cloud-arrow-up"></i>
+                    <span>Choose an HTML file or drop it here</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="contentTitleInput">Page Title *</label>
+            <input type="text" id="contentTitleInput" class="form-input" placeholder="e.g. Transformer Cheatsheet" required>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="contentSlugInput">Custom URL Slug (Optional)</label>
+            <input type="text" id="contentSlugInput" class="form-input" placeholder="e.g. transformer-cheatsheet">
+            <div class="form-help">Generated link will be <code>/content/&lt;slug&gt;</code>.</div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block" id="contentSubmitBtn">
+            <i class="fas fa-link"></i> Upload &amp; Create Share Link
+        </button>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const listContainer = document.getElementById("contentListContainer");
+    const countEl = document.getElementById("contentListCount");
+    const form = document.getElementById("contentUploadForm");
+    const fileInput = document.getElementById("contentPageFile");
+    const fileLabel = document.getElementById("contentPageFileLabel");
+
+    function esc(s) {
+        return String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    }
+
+    function bindRowActions() {
+        document.querySelectorAll(".copy-content-link-btn").forEach(btn => {
+            btn.addEventListener("click", async function () {
+                const url = this.getAttribute("data-url") || "";
+                try {
+                    await navigator.clipboard.writeText(url);
+                    showToast("Shareable HTML link copied!", "success");
+                } catch (_) {
+                    showToast(url, "info");
+                }
+            });
+        });
+        document.querySelectorAll(".delete-content-item-btn").forEach(btn => {
+            btn.addEventListener("click", async function () {
+                const id = this.getAttribute("data-id");
+                const title = this.getAttribute("data-title");
+                const ok = await showConfirmModal({
+                    title: "Delete Shared HTML Page?",
+                    message: `Remove "${title}"? Its share link will stop working.`,
+                    confirmText: "Delete",
+                    variant: "danger"
+                });
+                if (!ok) return;
+                try {
+                    const res = await adminFetch(`/admin/api/content-pages/${encodeURIComponent(id)}`, { method: "DELETE" });
+                    showToast(res.message, "success");
+                    await reloadContentPages();
+                } catch (err) {
+                    showToast(err.message, "error");
+                }
+            });
+        });
+    }
+
+    async function reloadContentPages(forceRefresh) {
+        try {
+            const res = await adminFetch(`/admin/api/content-pages${forceRefresh ? "?refresh=1" : ""}`);
+            const items = res.items || [];
+            if (countEl) countEl.textContent = String(items.length);
+            if (!items.length) {
+                listContainer.innerHTML = '<div class="empty-state"><i class="fas fa-file-code"></i><p>No HTML files uploaded yet. Upload your first <code>.html</code> file on the right.</p></div>';
+                return;
+            }
+            listContainer.innerHTML = `<div class="recent-proj-list">${items.map(it => `
+                <div class="recent-proj-item" data-id="${esc(it.id)}">
+                    <div class="recent-proj-left" style="min-width:0;">
+                        <div class="stat-icon-well" style="width:36px; height:36px; flex-shrink:0; color:var(--info);"><i class="fas fa-code"></i></div>
+                        <div style="min-width:0;">
+                            <div class="recent-proj-title">${esc(it.title)}</div>
+                            <div class="form-help" style="margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                                <code>${esc(it.share_path)}</code> · ${Math.max(1, Math.round((it.size_bytes || 0) / 1024))} KB
+                            </div>
+                        </div>
+                    </div>
+                    <div class="recent-proj-right">
+                        <span class="badge badge-${it.status === "active" ? "published" : "draft"}">${esc(it.status)}</span>
+                        <button type="button" class="btn btn-secondary btn-sm copy-content-link-btn" data-url="${esc(it.share_url)}" title="Copy Shareable Link">
+                            <i class="fas fa-copy"></i> Copy Link
+                        </button>
+                        <a href="${esc(it.share_path)}" target="_blank" class="btn btn-ghost btn-sm" title="Open HTML Page"><i class="fas fa-arrow-up-right-from-square"></i></a>
+                        <button type="button" class="btn btn-danger btn-sm delete-content-item-btn" data-id="${esc(it.id)}" data-title="${esc(it.title)}" title="Delete"><i class="fas fa-trash"></i></button>
+                    </div>
+                </div>
+            `).join("")}</div>`;
+            bindRowActions();
+        } catch (err) {
+            showToast(err.message, "error");
+        }
+    }
+
+    if (fileInput && fileLabel) {
+        fileInput.addEventListener("change", function () {
+            const f = this.files && this.files[0];
+            if (!f) {
+                fileLabel.innerHTML = '<i class="fas fa-cloud-arrow-up"></i><span>Choose an HTML file or drop it here</span>';
+                return;
+            }
+            fileLabel.innerHTML = `<i class="fas fa-file-code"></i><span>${esc(f.name)} (${Math.max(1, Math.round(f.size / 1024))} KB)</span>`;
+            const t = document.getElementById("contentTitleInput");
+            if (t && !t.value.trim()) {
+                t.value = f.name.replace(/\.(html|htm)$/i, "").replace(/[-_]+/g, " ").trim();
+            }
+        });
+    }
+
+    if (form) {
+        form.addEventListener("submit", async function (e) {
+            e.preventDefault();
+            const f = fileInput && fileInput.files && fileInput.files[0];
+            if (!f) {
+                showToast("Select an .html or .htm file first.", "warning");
+                return;
+            }
+            const fd = new FormData();
+            fd.append("html_file", f);
+            fd.append("title", document.getElementById("contentTitleInput").value.trim());
+            fd.append("slug", document.getElementById("contentSlugInput").value.trim());
+            try {
+                const res = await adminFetch("/admin/api/content-pages/upload", {
+                    method: "POST",
+                    button: document.getElementById("contentSubmitBtn"),
+                    loadingText: "Uploading...",
+                    body: fd
+                });
+                showToast(res.message, "success");
+                form.reset();
+                if (fileLabel) fileLabel.innerHTML = '<i class="fas fa-cloud-arrow-up"></i><span>Choose an HTML file or drop it here</span>';
+                await reloadContentPages();
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        });
+    }
+
+    const refreshBtn = document.getElementById("refreshContentBtn");
+    if (refreshBtn) refreshBtn.addEventListener("click", () => reloadContentPages(true));
+
+    bindRowActions();
+    if (listContainer && listContainer.dataset.needsHydration === "true") {
+        reloadContentPages(false);
+    }
+});
+</script>
+{% endblock %}

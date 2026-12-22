@@ -9,10 +9,11 @@
 {% endblock %}
 
 {% block content %}
-<div class="dash-hero">
-    <div>
+<div class="dash-hero dash-anim-in" style="--anim-idx:0;">
+    <div class="dash-hero-copy">
+        <div class="dash-eyebrow"><span class="live-beacon" id="heroBeacon"></span> Live CMS Workspace</div>
         <h2>Welcome back, Shubham</h2>
-        <p>Manage your portfolio projects, profile, skills, experience, ongoing work, and client requests.</p>
+        <p>Manage projects, AI educational reels, shareable HTML pages, skills, and client inquiries from one fast studio.</p>
     </div>
     <div class="dash-hero-actions">
         <span class="badge {{ 'badge-connected' if sheets_configured else 'badge-draft' }}" id="heroSheetsPill">
@@ -22,77 +23,93 @@
         <a href="{{ url_for('admin.project_new_page') }}" class="btn btn-primary btn-sm">
             <i class="fas fa-plus"></i> Add Project
         </a>
-        <a href="{{ url_for('admin.projects_page') }}" class="btn btn-secondary btn-sm">
-            <i class="fas fa-folder-open"></i> All Projects
+        <a href="#dashReelsSection" class="btn btn-secondary btn-sm">
+            <i class="fab fa-instagram"></i> AI Reels
+        </a>
+        <a href="#dashContentSection" class="btn btn-secondary btn-sm">
+            <i class="fas fa-file-code"></i> Share HTML
         </a>
     </div>
 </div>
 
 <div class="quick-actions-grid">
-    <a href="{{ url_for('admin.project_new_page') }}" class="quick-action-card">
+    <a href="{{ url_for('admin.project_new_page') }}" class="quick-action-card dash-anim-in" style="--anim-idx:1;">
         <div class="quick-action-icon"><i class="fas fa-plus"></i></div>
-        <div>
+        <div class="quick-action-copy">
             <div class="quick-action-title">Add Project</div>
             <div class="quick-action-sub">Create &amp; publish work</div>
         </div>
+        <i class="fas fa-chevron-right quick-action-arrow"></i>
     </a>
-    <a href="{{ url_for('admin.ongoing_page') }}" class="quick-action-card">
+    <a href="#dashReelsSection" class="quick-action-card dash-anim-in" style="--anim-idx:2;">
+        <div class="quick-action-icon" style="background:linear-gradient(135deg,#ec4899,#8b5cf6);"><i class="fab fa-instagram"></i></div>
+        <div class="quick-action-copy">
+            <div class="quick-action-title">AI Educational Reels</div>
+            <div class="quick-action-sub" id="qaReelsSub">Manage Instagram reels</div>
+        </div>
+        <i class="fas fa-chevron-right quick-action-arrow"></i>
+    </a>
+    <a href="#dashContentSection" class="quick-action-card dash-anim-in" style="--anim-idx:3;">
+        <div class="quick-action-icon" style="background:linear-gradient(135deg,#0ea5e9,#6366f1);"><i class="fas fa-file-code"></i></div>
+        <div class="quick-action-copy">
+            <div class="quick-action-title">Content HTML Links</div>
+            <div class="quick-action-sub" id="qaContentSub">Upload &amp; share HTML pages</div>
+        </div>
+        <i class="fas fa-chevron-right quick-action-arrow"></i>
+    </a>
+    <a href="{{ url_for('admin.ongoing_page') }}" class="quick-action-card dash-anim-in" style="--anim-idx:4;">
         <div class="quick-action-icon"><i class="fas fa-bars-progress"></i></div>
-        <div>
+        <div class="quick-action-copy">
             <div class="quick-action-title">Ongoing Projects</div>
             <div class="quick-action-sub">Track &amp; move to deployed</div>
         </div>
+        <i class="fas fa-chevron-right quick-action-arrow"></i>
     </a>
-    <a href="{{ url_for('admin.profile_page') }}" class="quick-action-card">
-        <div class="quick-action-icon"><i class="fas fa-user-pen"></i></div>
-        <div>
-            <div class="quick-action-title">Edit Profile</div>
-            <div class="quick-action-sub">Bio, photo &amp; social links</div>
-        </div>
-    </a>
-    <a href="{{ url_for('admin.media_page') }}" class="quick-action-card">
+    <a href="{{ url_for('admin.media_page') }}" class="quick-action-card dash-anim-in" style="--anim-idx:5;">
         <div class="quick-action-icon"><i class="fas fa-photo-film"></i></div>
-        <div>
+        <div class="quick-action-copy">
             <div class="quick-action-title">Cloudinary Media</div>
             <div class="quick-action-sub">Delete, copy &amp; update files</div>
         </div>
+        <i class="fas fa-chevron-right quick-action-arrow"></i>
     </a>
-    <a href="{{ url_for('admin.requests_page') }}" class="quick-action-card">
+    <a href="{{ url_for('admin.requests_page') }}" class="quick-action-card dash-anim-in" style="--anim-idx:6;">
         <div class="quick-action-icon"><i class="fas fa-headset"></i></div>
-        <div>
+        <div class="quick-action-copy">
             <div class="quick-action-title">Service Requests</div>
             <div class="quick-action-sub" id="qaRequestsSub">Loading inquiries...</div>
         </div>
+        <i class="fas fa-chevron-right quick-action-arrow"></i>
     </a>
 </div>
 
 <div class="stats-grid">
-    <div class="stat-card">
+    <div class="stat-card dash-anim-in" style="--anim-idx:1;">
         <div class="stat-label"><span>Total Projects</span><span class="stat-icon-well"><i class="fas fa-folder-open"></i></span></div>
         <div class="stat-value" id="statTotal">--</div>
         <div class="stat-sub">All CMS records</div>
     </div>
-    <div class="stat-card">
+    <div class="stat-card dash-anim-in" style="--anim-idx:2;">
         <div class="stat-label"><span>Published</span><span class="stat-icon-well" style="color:var(--success);"><i class="fas fa-globe"></i></span></div>
         <div class="stat-value" style="color: var(--success);" id="statPublished">--</div>
         <div class="stat-sub">Live on public site</div>
     </div>
-    <div class="stat-card">
+    <div class="stat-card dash-anim-in" style="--anim-idx:3;">
         <div class="stat-label"><span>Drafts</span><span class="stat-icon-well" style="color:var(--warning);"><i class="fas fa-pen-ruler"></i></span></div>
         <div class="stat-value" style="color: var(--warning);" id="statDraft">--</div>
         <div class="stat-sub">Private work-in-progress</div>
     </div>
-    <div class="stat-card">
+    <div class="stat-card dash-anim-in" style="--anim-idx:4;">
         <div class="stat-label"><span>Featured</span><span class="stat-icon-well" style="color:var(--accent-end);"><i class="fas fa-star"></i></span></div>
         <div class="stat-value" style="color: var(--accent-end);" id="statFeatured">--</div>
         <div class="stat-sub">Shown on homepage</div>
     </div>
-    <div class="stat-card">
+    <div class="stat-card dash-anim-in" style="--anim-idx:5;">
         <div class="stat-label"><span>Today Visitors</span><span class="stat-icon-well" style="color:var(--info);"><i class="fas fa-eye"></i></span></div>
         <div class="stat-value" style="color: var(--info);" id="statTodayVisitors">--</div>
         <div class="stat-sub" id="statTotalVisitorsSub">Loading views...</div>
     </div>
-    <div class="stat-card">
+    <div class="stat-card dash-anim-in" style="--anim-idx:6;">
         <div class="stat-label"><span>Service Requests</span><span class="stat-icon-well" style="color:var(--accent-start);"><i class="fas fa-inbox"></i></span></div>
         <div class="stat-value" style="color: var(--accent-start);" id="statTotalRequests">--</div>
         <div class="stat-sub" id="statTodayRequestsSub">Loading requests...</div>
@@ -100,7 +117,7 @@
 </div>
 
 <div class="two-col-grid">
-    <div class="panel-card">
+    <div class="panel-card dash-anim-in" style="--anim-idx:2;">
         <div class="panel-header">
             <div>
                 <div class="panel-title">Recent Projects</div>
@@ -118,7 +135,7 @@
         </div>
     </div>
 
-    <div class="panel-card">
+    <div class="panel-card dash-anim-in" style="--anim-idx:3;">
         <div class="panel-header">
             <div class="panel-title">Google Sheets Connection</div>
             <span class="badge {{ 'badge-connected' if sheets_configured else 'badge-draft' }}" id="sheetsBadge">
@@ -130,7 +147,7 @@
             Checking Google Sheets connection after page load...
         </p>
 
-        <div id="sheetsSetupGuide" style="{{ 'display:none;' if sheets_configured else '' }}">
+        <div id="sheetsSetupGuide" class="{{ 'is-hidden' if sheets_configured else '' }}">
             <ul class="setup-steps">
                 <li class="setup-step">
                     <span class="setup-num">1</span>
@@ -179,8 +196,8 @@
     </div>
 </div>
 
-<!-- Simple Daily Visitors Visual -->
-<div class="panel-card">
+<!-- Animated Daily Visitors Visual -->
+<div class="panel-card dash-anim-in" style="--anim-idx:4;">
     <div class="panel-header">
         <div>
             <div class="panel-title">Daily Visitors</div>
@@ -196,8 +213,122 @@
     </div>
 </div>
 
+<!-- AI Educational Reels (Instagram Reels + Dashboard/Portfolio Sync) -->
+<div class="panel-card dash-anim-in" id="dashReelsSection" style="--anim-idx:5;">
+    <div class="panel-header">
+        <div>
+            <div class="panel-title"><i class="fab fa-instagram" style="color:#ec4899; margin-right:6px;"></i> AI Educational Reels</div>
+            <div class="form-help">Add your AI-related Instagram Reels here — published reels appear directly on your public portfolio.</div>
+        </div>
+        <a href="{{ url_for('admin.reels_page') }}" class="btn btn-secondary btn-sm">Full Manager</a>
+    </div>
+
+    <div class="dash-split-studio">
+        <form id="dashReelForm" class="dash-mini-form">
+            <div class="form-group">
+                <label class="form-label" for="dashReelIgUrl">Instagram Reel Link *</label>
+                <div style="display:flex; gap:8px;">
+                    <input type="url" id="dashReelIgUrl" class="form-input" placeholder="https://www.instagram.com/reel/... or /share/...">
+                    <button type="button" class="btn btn-secondary btn-sm" id="dashReelFetchBtn">
+                        <i class="fas fa-wand-magic-sparkles"></i> Fetch
+                    </button>
+                </div>
+                <div class="form-help" id="dashReelHint">Paste your Instagram Reel or Share link and click Fetch to load preview.</div>
+            </div>
+            <div id="dashReelLivePreview" class="is-hidden" style="margin-bottom:12px;"></div>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label" for="dashReelTitle">Reel Title *</label>
+                    <input type="text" id="dashReelTitle" class="form-input" placeholder="e.g. Prompt Engineering Trick" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="dashReelTopic">AI Topic</label>
+                    <input type="text" id="dashReelTopic" class="form-input" value="AI Education" placeholder="LLMs / GenAI / ML">
+                </div>
+            </div>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label" for="dashReelThumb">Thumbnail URL (Instagram / Upload)</label>
+                    <div style="display:flex; gap:6px;">
+                        <input type="url" id="dashReelThumb" class="form-input" placeholder="Auto-fetched or upload image">
+                        <button type="button" class="btn btn-ghost btn-sm" id="dashReelThumbBtn" title="Upload thumbnail"><i class="fas fa-image"></i></button>
+                    </div>
+                    <input type="file" id="dashReelThumbFile" accept="image/*" style="display:none;">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="dashReelVideo">Direct MP4 (Optional for Volume Slider)</label>
+                    <div style="display:flex; gap:6px;">
+                        <input type="url" id="dashReelVideo" class="form-input" placeholder="Optional MP4 URL">
+                        <button type="button" class="btn btn-ghost btn-sm" id="dashReelVideoBtn" title="Upload MP4"><i class="fas fa-video"></i></button>
+                    </div>
+                    <input type="file" id="dashReelVideoFile" accept="video/mp4,video/webm,video/quicktime" style="display:none;">
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm" id="dashReelSaveBtn">
+                <i class="fas fa-plus"></i> Add AI Reel
+            </button>
+        </form>
+
+        <div id="dashReelsListContainer" class="dash-reels-preview-col">
+            <div class="skeleton-stack">
+                <div class="skeleton-row"></div>
+                <div class="skeleton-row"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Dashboard-Only Content Section (Upload HTML Files & Share Links) -->
+<div class="panel-card dash-anim-in" id="dashContentSection" style="--anim-idx:6;">
+    <div class="panel-header">
+        <div>
+            <div class="panel-title"><i class="fas fa-file-code" style="color:var(--info); margin-right:6px;"></i> Content — Shareable HTML Pages (Dashboard Only)</div>
+            <div class="form-help">Upload any <code>.html</code> file here to get a direct shareable URL. Only people with the link can open it — never shown on your portfolio.</div>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+            <span class="badge badge-neutral" id="contentPagesCount">0 files</span>
+            <a href="{{ url_for('admin.content_page') }}" class="btn btn-secondary btn-sm">Open Manager</a>
+        </div>
+    </div>
+
+    <div class="dash-split-studio">
+        <form id="dashContentForm" class="dash-mini-form">
+            <div class="form-group">
+                <label class="form-label" for="contentHtmlFile">Select HTML File (<code>.html</code> / <code>.htm</code>) *</label>
+                <div class="content-file-drop" id="contentDropZone">
+                    <input type="file" id="contentHtmlFile" accept=".html,.htm,text/html" class="content-file-input">
+                    <div class="content-file-label" id="contentFileLabel">
+                        <i class="fas fa-cloud-arrow-up"></i>
+                        <span>Choose an HTML file or drop it here</span>
+                    </div>
+                </div>
+            </div>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label" for="contentPageTitle">Page Title *</label>
+                    <input type="text" id="contentPageTitle" class="form-input" placeholder="e.g. AI Agents Study Guide" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="contentPageSlug">Custom URL Slug (Optional)</label>
+                    <input type="text" id="contentPageSlug" class="form-input" placeholder="e.g. ai-agents-guide">
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm" id="uploadContentBtn">
+                <i class="fas fa-link"></i> Upload &amp; Generate Share Link
+            </button>
+        </form>
+
+        <div id="dashContentListContainer">
+            <div class="skeleton-stack">
+                <div class="skeleton-row"></div>
+                <div class="skeleton-row"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Recent Service Requests (Bottom of Dashboard) -->
-<div class="panel-card" style="margin-bottom:0;">
+<div class="panel-card dash-anim-in" style="margin-bottom:0; --anim-idx:7;">
     <div class="panel-header">
         <div>
             <div class="panel-title">Recent Service Requests</div>
@@ -210,6 +341,17 @@
             <div class="skeleton-row"></div>
             <div class="skeleton-row"></div>
         </div>
+    </div>
+</div>
+
+<!-- Inline Reel Preview Modal for Dashboard -->
+<div class="confirm-modal-backdrop" id="dashReelPreviewModal" aria-hidden="true">
+    <div class="confirm-modal dash-reel-modal" role="dialog" aria-modal="true" aria-labelledby="dashReelModalTitle">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px;">
+            <h3 id="dashReelModalTitle" style="margin:0; font-size:16px;">AI Reel Preview</h3>
+            <button type="button" class="btn btn-ghost btn-sm" id="dashReelModalClose"><i class="fas fa-times"></i></button>
+        </div>
+        <div id="dashReelModalStage"></div>
     </div>
 </div>
 {% endblock %}
@@ -225,11 +367,31 @@ document.addEventListener("DOMContentLoaded", function () {
             .replace(/"/g, "&quot;");
     }
 
+    function animateStatValue(el, targetVal) {
+        if (!el) return;
+        const target = Math.max(0, parseInt(targetVal, 10) || 0);
+        const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (reduceMotion || target === 0) {
+            el.textContent = String(target);
+            return;
+        }
+        const duration = 620;
+        const start = performance.now();
+        function step(now) {
+            const progress = Math.min(1, (now - start) / duration);
+            const eased = 1 - Math.pow(1 - progress, 3);
+            el.textContent = String(Math.round(target * eased));
+            if (progress < 1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+    }
+
     function applySheetsStatus(st) {
         if (!st) return;
         const msgEl = document.getElementById("sheetsStatusMsg");
         const badge = document.getElementById("sheetsBadge");
         const heroPill = document.getElementById("heroSheetsPill");
+        const heroBeacon = document.getElementById("heroBeacon");
         const guide = document.getElementById("sheetsSetupGuide");
         const wsWrap = document.getElementById("sheetsWorksheetsWrap");
         const wsList = document.getElementById("sheetsWorksheetsList");
@@ -243,7 +405,13 @@ document.addEventListener("DOMContentLoaded", function () {
             heroPill.className = "badge " + (st.connected ? "badge-connected" : "badge-draft");
             heroPill.innerHTML = `<i class="fas ${st.connected ? "fa-circle-check" : "fa-plug"}"></i> ${st.connected ? "Sheets Connected" : "Sheets Pending Setup"}`;
         }
-        if (guide) guide.style.display = st.connected ? "none" : "block";
+        if (heroBeacon) {
+            heroBeacon.classList.toggle("is-connected", !!st.connected);
+        }
+        if (guide) {
+            guide.classList.toggle("is-hidden", !!st.connected);
+            guide.style.display = "";
+        }
         if (wsWrap && wsList && Array.isArray(st.worksheets) && st.worksheets.length) {
             wsWrap.style.display = "block";
             wsList.innerHTML = st.worksheets.map(w => `<span class="badge badge-neutral">${esc(w)}</span>`).join("");
@@ -255,10 +423,10 @@ document.addEventListener("DOMContentLoaded", function () {
         try {
             const res = await adminFetch("/admin/api/dashboard/projects");
             const st = res.stats || {};
-            document.getElementById("statTotal").textContent = st.total ?? 0;
-            document.getElementById("statPublished").textContent = st.published ?? 0;
-            document.getElementById("statDraft").textContent = st.draft ?? 0;
-            document.getElementById("statFeatured").textContent = st.featured ?? 0;
+            animateStatValue(document.getElementById("statTotal"), st.total ?? 0);
+            animateStatValue(document.getElementById("statPublished"), st.published ?? 0);
+            animateStatValue(document.getElementById("statDraft"), st.draft ?? 0);
+            animateStatValue(document.getElementById("statFeatured"), st.featured ?? 0);
             document.getElementById("projLastUpdated").textContent = `Last updated: ${st.last_updated || "Not recorded"}`;
 
             applySheetsStatus(res.sheets_status);
@@ -268,8 +436,8 @@ document.addEventListener("DOMContentLoaded", function () {
                 container.innerHTML = '<div class="empty-state" style="padding:24px 12px;"><i class="fas fa-folder-plus"></i><p>No projects loaded yet.</p></div>';
                 return;
             }
-            container.innerHTML = `<div class="recent-proj-list">${list.map(p => `
-                <div class="recent-proj-item">
+            container.innerHTML = `<div class="recent-proj-list">${list.map((p, idx) => `
+                <div class="recent-proj-item dash-row-reveal" style="--row-idx:${idx};">
                     <div class="recent-proj-left">
                         <img src="${esc(p.thumbnail_url || window.EMPTY_IMAGE_PLACEHOLDER)}" alt="${esc(p.title)}" class="project-thumb-mini">
                         <div style="min-width:0;">
@@ -296,7 +464,7 @@ document.addEventListener("DOMContentLoaded", function () {
         try {
             const res = await adminFetch("/admin/api/dashboard/visitors");
             const vs = res.visitor_stats || {};
-            document.getElementById("statTodayVisitors").textContent = vs.today_views ?? 0;
+            animateStatValue(document.getElementById("statTodayVisitors"), vs.today_views ?? 0);
             document.getElementById("statTotalVisitorsSub").textContent = `Total: ${vs.total_views ?? 0} views`;
             document.getElementById("visitorsDaysBadge").textContent = `${vs.days_tracked ?? 0} days`;
             document.getElementById("visitorsSummaryText").textContent = `Today: ${vs.today_views ?? 0} · Total: ${vs.total_views ?? 0} · Avg: ${vs.avg_views ?? 0}/day`;
@@ -310,15 +478,22 @@ document.addEventListener("DOMContentLoaded", function () {
                 container.innerHTML = '<div class="empty-state" style="padding:20px 12px;"><i class="fas fa-chart-simple"></i><p>No daily visitor logs yet.</p></div>';
                 return;
             }
-            container.innerHTML = `<div class="visitor-simple-grid">${days.map(d => `
-                <div class="visitor-simple-day ${d.date === vs.today ? "is-today" : ""}" title="${esc(d.date)}: ${d.views} views">
+            container.innerHTML = `<div class="visitor-simple-grid">${days.map((d, idx) => `
+                <div class="visitor-simple-day ${d.date === vs.today ? "is-today" : ""}" title="${esc(d.date)}: ${d.views} views" style="--bar-idx:${idx};">
                     <span class="visitor-simple-num">${d.views}</span>
                     <div class="visitor-simple-bar-wrap">
-                        <div class="visitor-simple-bar" style="height: ${d.pct}%;"></div>
+                        <div class="visitor-simple-bar dash-bar-rise" data-target-height="${d.pct}%" style="height:0%;"></div>
                     </div>
                     <span class="visitor-simple-date">${esc(d.short_date || d.date)}</span>
                 </div>
             `).join("")}</div>`;
+            requestAnimationFrame(() => {
+                container.querySelectorAll(".dash-bar-rise").forEach((bar, idx) => {
+                    setTimeout(() => {
+                        bar.style.height = bar.getAttribute("data-target-height") || "0%";
+                    }, 40 + idx * 55);
+                });
+            });
         } catch (err) {
             container.innerHTML = `<div class="alert alert-warning" style="margin-bottom:0;"><i class="fas fa-triangle-exclamation"></i><span>${esc(err.message)}</span></div>`;
         }
@@ -332,7 +507,7 @@ document.addEventListener("DOMContentLoaded", function () {
             const todayCount = res.today_count ?? 0;
             const newCount = res.new_count ?? 0;
 
-            document.getElementById("statTotalRequests").textContent = total;
+            animateStatValue(document.getElementById("statTotalRequests"), total);
             document.getElementById("statTodayRequestsSub").textContent = `${todayCount} new today`;
             document.getElementById("qaRequestsSub").textContent = `${todayCount} today · ${total} total`;
             document.getElementById("requestsSummaryText").textContent = `${total} total · ${newCount} new · ${todayCount} today`;
@@ -346,11 +521,11 @@ document.addEventListener("DOMContentLoaded", function () {
                 container.innerHTML = '<div class="empty-state" style="padding:20px 12px;"><i class="fas fa-inbox"></i><p>No customer service requests recorded yet.</p></div>';
                 return;
             }
-            container.innerHTML = `<div class="recent-proj-list">${reqs.map(r => {
+            container.innerHTML = `<div class="recent-proj-list">${reqs.map((r, idx) => {
                 const stSlug = String(r.status || "New").toLowerCase().replace(/\s+/g, "-");
                 const loc = (r.city && r.city !== "-") ? ` · ${esc(r.city)}, ${esc(r.country)}` : "";
                 return `
-                <div class="recent-proj-item">
+                <div class="recent-proj-item dash-row-reveal" style="--row-idx:${idx};">
                     <div class="recent-proj-left">
                         <div class="stat-icon-well" style="width:36px; height:36px; flex-shrink:0;"><i class="fas fa-user"></i></div>
                         <div style="min-width:0;">
@@ -371,12 +546,361 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
-    // Sequential progressive loading after initial page render (avoids hammering Google Sheets all at once)
+    function openDashReelPreview(reel) {
+        const modal = document.getElementById("dashReelPreviewModal");
+        const stage = document.getElementById("dashReelModalStage");
+        const titleEl = document.getElementById("dashReelModalTitle");
+        if (!modal || !stage) return;
+        if (titleEl) titleEl.textContent = reel.title || "AI Reel Preview";
+
+        const thumbSrc = reel.thumbnail_url ? `/media/reel-thumb/${encodeURIComponent(reel.id)}` : "";
+        if (reel.video_url) {
+            stage.innerHTML = `
+                <div class="dash-reel-player-box">
+                    <video id="dashModalVideo" src="${esc(reel.video_url)}" ${thumbSrc ? `poster="${esc(thumbSrc)}"` : ""} playsinline preload="metadata"></video>
+                    <div class="dash-reel-custom-bar">
+                        <button type="button" class="btn btn-primary btn-sm" id="dashModalPlayBtn"><i class="fas fa-play"></i> Play</button>
+                        <input type="range" min="0" max="100" value="100" id="dashModalVolSlider" aria-label="Volume" style="flex:1;">
+                        <span id="dashModalVolText" style="font-size:12px; min-width:34px;">100%</span>
+                    </div>
+                </div>
+            `;
+            const v = document.getElementById("dashModalVideo");
+            const pBtn = document.getElementById("dashModalPlayBtn");
+            const vSlider = document.getElementById("dashModalVolSlider");
+            const vTxt = document.getElementById("dashModalVolText");
+            if (pBtn && v) {
+                pBtn.addEventListener("click", () => {
+                    if (v.paused) { v.play().catch(() => {}); pBtn.innerHTML = '<i class="fas fa-pause"></i> Pause'; }
+                    else { v.pause(); pBtn.innerHTML = '<i class="fas fa-play"></i> Play'; }
+                });
+            }
+            if (vSlider && v) {
+                vSlider.addEventListener("input", function () {
+                    const pct = Math.max(0, Math.min(100, parseInt(this.value || "100", 10) || 0));
+                    v.volume = pct / 100;
+                    v.muted = pct === 0;
+                    if (vTxt) vTxt.textContent = `${pct}%`;
+                });
+            }
+        } else if (reel.embed_url) {
+            stage.innerHTML = `<iframe src="${esc(reel.embed_url)}" style="width:100%; height:500px; border:0; border-radius:14px; background:#000;" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe>`;
+        } else {
+            stage.innerHTML = '<p style="color:var(--text-secondary);">No playable stream or Instagram embed URL attached.</p>';
+        }
+        modal.classList.add("open");
+    }
+
+    function renderReelsSection(reels) {
+        const container = document.getElementById("dashReelsListContainer");
+        const qaSub = document.getElementById("qaReelsSub");
+        if (qaSub) qaSub.textContent = `${reels.length} reel${reels.length === 1 ? "" : "s"} saved`;
+        if (!container) return;
+        if (!reels.length) {
+            container.innerHTML = '<div class="empty-state" style="padding:22px 12px;"><i class="fab fa-instagram"></i><p>No AI reels added yet. Paste an Instagram reel link on the left.</p></div>';
+            return;
+        }
+        container.innerHTML = `<div class="dash-reels-list">${reels.slice(0, 6).map((r, idx) => `
+            <div class="recent-proj-item dash-row-reveal" style="--row-idx:${idx};">
+                <div class="recent-proj-left">
+                    <img src="${esc(r.thumbnail_url || window.EMPTY_IMAGE_PLACEHOLDER)}" alt="${esc(r.title)}" class="dash-reel-mini-thumb">
+                    <div style="min-width:0;">
+                        <div class="recent-proj-title">${esc(r.title)}</div>
+                        <div class="form-help" style="margin:0;">${esc(r.topic || "AI Education")} · ${r.video_url ? "Custom Player + Volume" : "Instagram Embed"}</div>
+                    </div>
+                </div>
+                <div class="recent-proj-right">
+                    <button type="button" class="btn btn-secondary btn-sm preview-dash-reel-btn" data-reel='${esc(JSON.stringify(r))}' title="Play Reel">
+                        <i class="fas fa-play"></i>
+                    </button>
+                    <button type="button" class="btn btn-danger btn-sm delete-dash-reel-btn" data-id="${esc(r.id)}" data-title="${esc(r.title)}" title="Delete">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+            </div>
+        `).join("")}</div>`;
+
+        container.querySelectorAll(".preview-dash-reel-btn").forEach(btn => {
+            btn.addEventListener("click", function () {
+                openDashReelPreview(JSON.parse(this.getAttribute("data-reel") || "{}"));
+            });
+        });
+        container.querySelectorAll(".delete-dash-reel-btn").forEach(btn => {
+            btn.addEventListener("click", async function () {
+                const id = this.getAttribute("data-id");
+                const title = this.getAttribute("data-title");
+                const ok = await showConfirmModal({
+                    title: "Delete AI Reel?",
+                    message: `Remove "${title}" from Dashboard & Portfolio?`,
+                    confirmText: "Delete",
+                    variant: "danger"
+                });
+                if (!ok) return;
+                try {
+                    const res = await adminFetch(`/admin/api/reels/${encodeURIComponent(id)}`, { method: "DELETE" });
+                    showToast(res.message, "success");
+                    await loadExtrasSection();
+                } catch (err) {
+                    showToast(err.message, "error");
+                }
+            });
+        });
+    }
+
+    function renderContentPagesSection(items) {
+        const container = document.getElementById("dashContentListContainer");
+        const countEl = document.getElementById("contentPagesCount");
+        const qaSub = document.getElementById("qaContentSub");
+        if (countEl) countEl.textContent = `${items.length} page${items.length === 1 ? "" : "s"}`;
+        if (qaSub) qaSub.textContent = `${items.length} shared HTML link${items.length === 1 ? "" : "s"}`;
+        if (!container) return;
+
+        if (!items.length) {
+            container.innerHTML = '<div class="empty-state" style="padding:22px 12px;"><i class="fas fa-file-code"></i><p>No HTML files uploaded yet. Upload one on the left to get a shareable URL.</p></div>';
+            return;
+        }
+        container.innerHTML = `<div class="recent-proj-list">${items.map((it, idx) => `
+            <div class="recent-proj-item dash-row-reveal" style="--row-idx:${idx};">
+                <div class="recent-proj-left" style="min-width:0;">
+                    <div class="stat-icon-well" style="width:36px; height:36px; flex-shrink:0; color:var(--info);"><i class="fas fa-code"></i></div>
+                    <div style="min-width:0;">
+                        <div class="recent-proj-title">${esc(it.title)}</div>
+                        <div class="form-help" style="margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                            <code>${esc(it.share_path || ("/content/" + it.slug))}</code> · ${Math.max(1, Math.round((it.size_bytes || 0) / 1024))} KB
+                        </div>
+                    </div>
+                </div>
+                <div class="recent-proj-right">
+                    <span class="badge badge-${it.status === "active" ? "published" : "draft"}">${esc(it.status)}</span>
+                    <button type="button" class="btn btn-secondary btn-sm copy-share-link-btn" data-url="${esc(it.share_url)}" title="Copy Shareable Link">
+                        <i class="fas fa-copy"></i> Copy Link
+                    </button>
+                    <a href="${esc(it.share_path || ("/content/" + it.slug))}" target="_blank" class="btn btn-ghost btn-sm" title="Open HTML Page">
+                        <i class="fas fa-arrow-up-right-from-square"></i>
+                    </a>
+                    <button type="button" class="btn btn-danger btn-sm delete-content-page-btn" data-id="${esc(it.id)}" data-title="${esc(it.title)}" title="Delete">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+            </div>
+        `).join("")}</div>`;
+
+        container.querySelectorAll(".copy-share-link-btn").forEach(btn => {
+            btn.addEventListener("click", async function () {
+                const shareUrl = this.getAttribute("data-url") || "";
+                try {
+                    await navigator.clipboard.writeText(shareUrl);
+                    showToast("Shareable HTML link copied to clipboard!", "success");
+                } catch (_) {
+                    showToast(shareUrl, "info");
+                }
+            });
+        });
+
+        container.querySelectorAll(".delete-content-page-btn").forEach(btn => {
+            btn.addEventListener("click", async function () {
+                const id = this.getAttribute("data-id");
+                const title = this.getAttribute("data-title");
+                const ok = await showConfirmModal({
+                    title: "Delete Shared HTML Page?",
+                    message: `Removing "${title}" will disable its shared link.`,
+                    confirmText: "Delete",
+                    variant: "danger"
+                });
+                if (!ok) return;
+                try {
+                    const res = await adminFetch(`/admin/api/content-pages/${encodeURIComponent(id)}`, { method: "DELETE" });
+                    showToast(res.message, "success");
+                    await loadExtrasSection();
+                } catch (err) {
+                    showToast(err.message, "error");
+                }
+            });
+        });
+    }
+
+    async function loadExtrasSection() {
+        try {
+            const res = await adminFetch("/admin/api/dashboard/extras");
+            renderReelsSection(res.reels || []);
+            renderContentPagesSection(res.content_pages || []);
+        } catch (err) {
+            const rCont = document.getElementById("dashReelsListContainer");
+            const cCont = document.getElementById("dashContentListContainer");
+            if (rCont) rCont.innerHTML = `<div class="alert alert-warning"><i class="fas fa-triangle-exclamation"></i><span>${esc(err.message)}</span></div>`;
+            if (cCont) cCont.innerHTML = `<div class="alert alert-warning"><i class="fas fa-triangle-exclamation"></i><span>${esc(err.message)}</span></div>`;
+        }
+    }
+
+    // Sequential progressive loading after initial page render
     (async function hydrateDashboardSequentially() {
         await loadProjectsSection();
         await loadVisitorsSection();
         await loadRequestsSection();
+        await loadExtrasSection();
     })();
+
+    // Dashboard AI Reel quick actions
+    const dashReelModalClose = document.getElementById("dashReelModalClose");
+    const dashReelModal = document.getElementById("dashReelPreviewModal");
+    if (dashReelModalClose && dashReelModal) {
+        const closeModal = () => {
+            dashReelModal.classList.remove("open");
+            const stage = document.getElementById("dashReelModalStage");
+            if (stage) stage.innerHTML = "";
+        };
+        dashReelModalClose.addEventListener("click", closeModal);
+        dashReelModal.addEventListener("click", (e) => { if (e.target === dashReelModal) closeModal(); });
+    }
+
+    const dashReelFetchBtn = document.getElementById("dashReelFetchBtn");
+    if (dashReelFetchBtn) {
+        dashReelFetchBtn.addEventListener("click", async function () {
+            const url = document.getElementById("dashReelIgUrl").value.trim();
+            if (!url) {
+                showToast("Paste an Instagram Reel link first.", "warning");
+                return;
+            }
+            try {
+                const res = await adminFetch("/admin/api/reels/inspect", {
+                    method: "POST",
+                    button: dashReelFetchBtn,
+                    loadingText: "Fetching...",
+                    body: JSON.stringify({ url })
+                });
+                if (res.instagram_url) document.getElementById("dashReelIgUrl").value = res.instagram_url;
+                if (res.thumbnail_url) document.getElementById("dashReelThumb").value = res.thumbnail_url;
+                if (res.video_url) document.getElementById("dashReelVideo").value = res.video_url;
+                if (res.caption && !document.getElementById("dashReelTitle").value.trim()) {
+                    document.getElementById("dashReelTitle").value = res.caption.slice(0, 72);
+                } else if (res.shortcode && !document.getElementById("dashReelTitle").value.trim()) {
+                    document.getElementById("dashReelTitle").value = `AI Educational Reel (${res.shortcode})`;
+                }
+                const liveBox = document.getElementById("dashReelLivePreview");
+                if (liveBox && res.embed_url) {
+                    liveBox.classList.remove("is-hidden");
+                    liveBox.innerHTML = `<iframe src="${esc(res.embed_url)}" title="Instagram Reel Preview" style="width:100%; height:360px; border:1px solid var(--border-subtle); border-radius:12px; background:#000;" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+                }
+                const hint = document.getElementById("dashReelHint");
+                if (hint) hint.textContent = res.warning || "Fetched Instagram thumbnail & metadata!";
+                showToast(res.thumbnail_url ? "Reel thumbnail loaded!" : "Instagram Reel preview loaded!", "success");
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        });
+    }
+
+    const dThumbBtn = document.getElementById("dashReelThumbBtn");
+    const dThumbFile = document.getElementById("dashReelThumbFile");
+    if (dThumbBtn && dThumbFile) {
+        dThumbBtn.addEventListener("click", () => dThumbFile.click());
+        dThumbFile.addEventListener("change", async function () {
+            if (!this.files || !this.files[0]) return;
+            const fd = new FormData();
+            fd.append("image", this.files[0]);
+            try {
+                const res = await adminFetch("/admin/api/images/upload", { method: "POST", button: dThumbBtn, loadingText: "...", body: fd });
+                document.getElementById("dashReelThumb").value = res.url || "";
+                showToast("Thumbnail uploaded!", "success");
+            } catch (err) { showToast(err.message, "error"); }
+            finally { dThumbFile.value = ""; }
+        });
+    }
+
+    const dVidBtn = document.getElementById("dashReelVideoBtn");
+    const dVidFile = document.getElementById("dashReelVideoFile");
+    if (dVidBtn && dVidFile) {
+        dVidBtn.addEventListener("click", () => dVidFile.click());
+        dVidFile.addEventListener("change", async function () {
+            if (!this.files || !this.files[0]) return;
+            const fd = new FormData();
+            fd.append("video", this.files[0]);
+            try {
+                const res = await adminFetch("/admin/api/videos/upload", { method: "POST", button: dVidBtn, loadingText: "...", body: fd });
+                document.getElementById("dashReelVideo").value = res.url || "";
+                showToast("Reel MP4 uploaded!", "success");
+            } catch (err) { showToast(err.message, "error"); }
+            finally { dVidFile.value = ""; }
+        });
+    }
+
+    const dashReelForm = document.getElementById("dashReelForm");
+    if (dashReelForm) {
+        dashReelForm.addEventListener("submit", async function (e) {
+            e.preventDefault();
+            try {
+                const res = await adminFetch("/admin/api/reels", {
+                    method: "POST",
+                    button: document.getElementById("dashReelSaveBtn"),
+                    loadingText: "Saving...",
+                    body: JSON.stringify({
+                        title: document.getElementById("dashReelTitle").value.trim(),
+                        topic: document.getElementById("dashReelTopic").value.trim() || "AI Education",
+                        instagram_url: document.getElementById("dashReelIgUrl").value.trim(),
+                        thumbnail_url: document.getElementById("dashReelThumb").value.trim(),
+                        video_url: document.getElementById("dashReelVideo").value.trim(),
+                        status: "published"
+                    })
+                });
+                showToast(res.message, "success");
+                dashReelForm.reset();
+                document.getElementById("dashReelTopic").value = "AI Education";
+                await loadExtrasSection();
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        });
+    }
+
+    // Dashboard-Only HTML Content upload
+    const contentFileInput = document.getElementById("contentHtmlFile");
+    const contentFileLabel = document.getElementById("contentFileLabel");
+    if (contentFileInput && contentFileLabel) {
+        contentFileInput.addEventListener("change", function () {
+            const f = this.files && this.files[0];
+            if (!f) {
+                contentFileLabel.innerHTML = '<i class="fas fa-cloud-arrow-up"></i><span>Choose an HTML file or drop it here</span>';
+                return;
+            }
+            contentFileLabel.innerHTML = `<i class="fas fa-file-code"></i><span>${esc(f.name)} (${Math.max(1, Math.round(f.size / 1024))} KB)</span>`;
+            const titleEl = document.getElementById("contentPageTitle");
+            if (titleEl && !titleEl.value.trim()) {
+                titleEl.value = f.name.replace(/\.(html|htm)$/i, "").replace(/[-_]+/g, " ").trim();
+            }
+        });
+    }
+
+    const dashContentForm = document.getElementById("dashContentForm");
+    if (dashContentForm) {
+        dashContentForm.addEventListener("submit", async function (e) {
+            e.preventDefault();
+            const f = contentFileInput && contentFileInput.files && contentFileInput.files[0];
+            if (!f) {
+                showToast("Please select an .html or .htm file to upload.", "warning");
+                return;
+            }
+            const fd = new FormData();
+            fd.append("html_file", f);
+            fd.append("title", document.getElementById("contentPageTitle").value.trim());
+            fd.append("slug", document.getElementById("contentPageSlug").value.trim());
+            try {
+                const res = await adminFetch("/admin/api/content-pages/upload", {
+                    method: "POST",
+                    button: document.getElementById("uploadContentBtn"),
+                    loadingText: "Uploading...",
+                    body: fd
+                });
+                showToast(res.message, "success");
+                dashContentForm.reset();
+                if (contentFileLabel) {
+                    contentFileLabel.innerHTML = '<i class="fas fa-cloud-arrow-up"></i><span>Choose an HTML file or drop it here</span>';
+                }
+                await loadExtrasSection();
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        });
+    }
 
     const testBtn = document.getElementById("testSheetsBtn");
     const refreshBtn = document.getElementById("refreshCacheBtn");
@@ -406,6 +930,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 await loadProjectsSection();
                 await loadVisitorsSection();
                 await loadRequestsSection();
+                await loadExtrasSection();
             } catch (err) {
                 showToast(err.message, "error");
             } finally {

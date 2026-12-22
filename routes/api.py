@@ -99,6 +99,7 @@ def get_public_portfolio():
         "education": ext["education_service"].list_public(),
         "services": ext["services_cms_service"].list_public(),
         "ongoing_projects": ext["ongoing_projects_service"].list_public(),
+        "reels": ext["reels_service"].list_public(),
         "settings": ext["settings_service"].get_public(),
     }
 

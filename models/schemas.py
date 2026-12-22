@@ -173,6 +173,34 @@ ONGOING_PROJECTS_HEADERS = [
     "updated_at",
 ]
 
+REELS_HEADERS = [
+    "id",
+    "title",
+    "topic",
+    "instagram_url",
+    "embed_url",
+    "video_url",
+    "thumbnail_url",
+    "caption",
+    "display_order",
+    "featured",
+    "status",
+    "updated_at",
+]
+
+CONTENT_PAGES_HEADERS = [
+    "id",
+    "title",
+    "slug",
+    "filename",
+    "html_content",
+    "storage_url",
+    "size_bytes",
+    "status",
+    "created_at",
+    "updated_at",
+]
+
 VISITORS_HEADERS = ["Date", "Views"]
 
 CONTACTS_HEADERS = [
@@ -732,4 +760,29 @@ def parse_project_video(url: str, mode: str = "video") -> Optional[Dict[str, str
             "?controls=0&cc_load_policy=0&modestbranding=1&rel=0&iv_load_policy=3&fs=0&disablekb=1&playsinline=1&enablejsapi=1"
         ),
         "original_url": cleaned,
+    }
+
+
+def parse_instagram_reel(url: str) -> Optional[Dict[str, str]]:
+    """Parse an Instagram Reel/Post URL into canonical link, embed URL, and shortcode."""
+    cleaned = (url or "").strip()
+    if not cleaned or not is_safe_url(cleaned, allow_relative=False):
+        return None
+
+    parsed = urlparse(cleaned)
+    host = (parsed.netloc or "").lower()
+    if not any(domain in host for domain in ("instagram.com", "instagr.am")):
+        return None
+
+    path = parsed.path or ""
+    match = re.match(r"^/(?:reel|reels|p|tv)/([A-Za-z0-9_-]{5,})(?:/|$)", path)
+    if not match:
+        return None
+
+    shortcode = match.group(1)
+    return {
+        "shortcode": shortcode,
+        "canonical_url": f"https://www.instagram.com/reel/{shortcode}/",
+        "embed_url": f"https://www.instagram.com/reel/{shortcode}/embed/",
+        "embed_captioned_url": f"https://www.instagram.com/reel/{shortcode}/embed/captioned/",
     }

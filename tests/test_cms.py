@@ -198,6 +198,8 @@ def app_ctx(tmp_path):
     for key in (
         "project_service",
         "ongoing_projects_service",
+        "reels_service",
+        "content_pages_service",
         "profile_service",
         "skills_service",
         "experience_service",
@@ -421,7 +423,7 @@ def test_project_cms_lifecycle_and_public_privacy(app_ctx):
     # Public API MUST NOT return draft project
     public_all = client.get("/api/projects").get_json()["projects"]
     assert all(p["id"] != draft_id for p in public_all)
-    assert client.get(f"/api/projects/secret-draft-llm").status_code == 404
+    assert client.get("/api/projects/secret-draft-llm").status_code == 404
 
     # Publish project -> appears publicly and in featured & category filter
     pub_resp = client.put(
@@ -1902,3 +1904,175 @@ def test_ssr_instant_projects_gzip_and_no_navigation_delay(app_ctx):
 
     # Verify artificial 300ms transition delay & bfcache reload were removed
     assert "window.location.reload()" not in open(os.path.join(app.static_folder, "js", "scripts.js"), encoding="utf-8").read()
+
+
+def test_ai_reels_cms_inspect_and_public_portfolio(app_ctx, monkeypatch):
+    import requests as req_mod
+    from models.schemas import parse_instagram_reel
+
+    parsed = parse_instagram_reel("https://www.instagram.com/reel/Cx9AiEducat/?igsh=abc")
+    assert parsed is not None
+    assert parsed["shortcode"] == "Cx9AiEducat"
+    assert parsed["embed_url"] == "https://www.instagram.com/reel/Cx9AiEducat/embed/"
+    assert parse_instagram_reel("https://youtube.com/shorts/abc123") is None
+
+    app, fake_sheets = app_ctx
+    client = app.test_client()
+    _login_admin(client)
+    csrf = _extract_csrf(client.get("/admin/dashboard").get_data(as_text=True))
+
+    class _FakeIGResp:
+        def __init__(self, status_code=200, text="", content=b"", headers=None):
+            self.status_code = status_code
+            self.ok = 200 <= status_code < 300
+            self.text = text
+            self.content = content
+            self.headers = headers or {}
+
+    def _fake_get(url, headers=None, timeout=6, allow_redirects=True):
+        if "instagram.com/reel/Cx9AiEducat" in url:
+            html_doc = (
+                '<html><head>'
+                '<meta property="og:image" content="https://scontent.cdninstagram.com/v/cover.jpg" />'
+                '<meta property="og:video:secure_url" content="https://scontent.cdninstagram.com/v/reel.mp4" />'
+                '<meta property="og:title" content="Attention Mechanism Explained" />'
+                '</head><body></body></html>'
+            )
+            return _FakeIGResp(200, text=html_doc)
+        if url == "https://scontent.cdninstagram.com/v/cover.jpg":
+            return _FakeIGResp(200, content=b"\xff\xd8\xff\xe0fake-jpeg-bytes", headers={"Content-Type": "image/jpeg"})
+        return _FakeIGResp(404)
+
+    monkeypatch.setattr(req_mod, "get", _fake_get)
+
+    inspect_resp = client.post(
+        "/admin/api/reels/inspect",
+        headers={"X-CSRF-Token": csrf},
+        json={"url": "https://www.instagram.com/reel/Cx9AiEducat/"},
+    )
+    assert inspect_resp.status_code == 200
+    ins = inspect_resp.get_json()
+    assert ins["thumbnail_url"] == "https://scontent.cdninstagram.com/v/cover.jpg"
+    assert ins["video_url"] == "https://scontent.cdninstagram.com/v/reel.mp4"
+
+    # Save published AI Reel + one draft Reel
+    pub_reel = client.post(
+        "/admin/api/reels",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "title": "Transformers in 60 Seconds",
+            "topic": "LLMs",
+            "instagram_url": ins["instagram_url"],
+            "thumbnail_url": ins["thumbnail_url"],
+            "video_url": ins["video_url"],
+            "status": "published",
+        },
+    )
+    assert pub_reel.status_code == 201
+    reel_id = pub_reel.get_json()["item"]["id"]
+
+    draft_reel = client.post(
+        "/admin/api/reels",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "title": "Hidden Draft Reel",
+            "instagram_url": "https://www.instagram.com/reel/DraftOnly12/",
+            "status": "draft",
+        },
+    )
+    assert draft_reel.status_code == 201
+
+    # Verify /admin/reels and redesigned dashboard include motion & AI reels
+    reels_admin = client.get("/admin/reels")
+    assert reels_admin.status_code == 200
+    assert "Transformers in 60 Seconds" in reels_admin.get_data(as_text=True)
+
+    dash_html = client.get("/admin/dashboard").get_data(as_text=True)
+    assert "animateStatValue" in dash_html
+    assert 'id="dashReelsSection"' in dash_html
+    assert 'id="dashContentSection"' in dash_html
+
+    # Also save an embed-only reel (no thumbnail/mp4) -> public homepage must render live Instagram iframe directly
+    embed_only = client.post(
+        "/admin/api/reels",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "title": "Embed Only Reel",
+            "instagram_url": "https://www.instagram.com/reel/EmbedLive99/",
+            "status": "published",
+        },
+    )
+    assert embed_only.status_code == 201
+
+    # Public portfolio shows published reel with custom player + volume slider + inline embed fallback, never draft reel
+    home_html = client.get("/").get_data(as_text=True)
+    assert 'id="ai-reels"' in home_html
+    assert "Transformers in 60 Seconds" in home_html
+    assert "ai-reel-vol-slider" in home_html
+    assert "https://www.instagram.com/reel/EmbedLive99/embed/" in home_html
+    assert "Hidden Draft Reel" not in home_html
+
+    # Proxy serves verified published thumbnail and rejects draft/missing ID
+    thumb_ok = client.get(f"/media/reel-thumb/{reel_id}")
+    assert thumb_ok.status_code == 200
+    assert thumb_ok.data == b"\xff\xd8\xff\xe0fake-jpeg-bytes"
+    assert client.get(f"/media/reel-thumb/{draft_reel.get_json()['item']['id']}").status_code == 404
+
+
+def test_dashboard_html_content_upload_and_share_link(app_ctx):
+    import io
+
+    app, fake_sheets = app_ctx
+    client = app.test_client()
+    _login_admin(client)
+    csrf = _extract_csrf(client.get("/admin/dashboard").get_data(as_text=True))
+
+    # Non-HTML file is rejected
+    bad_resp = client.post(
+        "/admin/api/content-pages/upload",
+        headers={"X-CSRF-Token": csrf},
+        data={"html_file": (io.BytesIO(b"plain text"), "notes.txt"), "title": "Bad"},
+        content_type="multipart/form-data",
+    )
+    assert bad_resp.status_code == 400
+
+    # Valid HTML upload creates shareable link accessible without login
+    sample_html = b"<!doctype html><html><body><h1>RAG Study Notes</h1><p>Private shared link.</p></body></html>"
+    up_resp = client.post(
+        "/admin/api/content-pages/upload",
+        headers={"X-CSRF-Token": csrf},
+        data={
+            "html_file": (io.BytesIO(sample_html), "rag-notes.html"),
+            "title": "RAG Study Notes",
+            "slug": "rag-study-notes",
+        },
+        content_type="multipart/form-data",
+    )
+    assert up_resp.status_code == 201
+    item = up_resp.get_json()["item"]
+    assert item["share_path"] == "/content/rag-study-notes"
+
+    # Public portfolio homepage & /api/portfolio must NEVER expose dashboard content pages
+    assert "RAG Study Notes" not in client.get("/").get_data(as_text=True)
+    portfolio_json = client.get("/api/portfolio").get_json()
+    assert "content_pages" not in portfolio_json
+
+    # Shared link renders the uploaded HTML cleanly for external visitors
+    anon_client = app.test_client()
+    shared_page = anon_client.get("/content/rag-study-notes")
+    assert shared_page.status_code == 200
+    assert "text/html" in (shared_page.content_type or "")
+    assert "<h1>RAG Study Notes</h1>" in shared_page.get_data(as_text=True)
+
+    # Dedicated /admin/content page & sidebar nav work cleanly
+    assert app.test_client().get("/admin/content").status_code == 302
+    content_admin = client.get("/admin/content")
+    assert content_admin.status_code == 200
+    content_admin_html = content_admin.get_data(as_text=True)
+    assert "RAG Study Notes" in content_admin_html
+    assert "/content/rag-study-notes" in content_admin_html
+
+    # Deleting removes share access
+    del_resp = client.delete(f"/admin/api/content-pages/{item['id']}", headers={"X-CSRF-Token": csrf})
+    assert del_resp.status_code == 200
+    assert anon_client.get("/content/rag-study-notes").status_code == 404

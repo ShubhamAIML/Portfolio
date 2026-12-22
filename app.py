@@ -26,6 +26,8 @@ from services.image_service import ImageService
 from services.ongoing_projects_service import OngoingProjectsService
 from services.profile_service import ProfileService
 from services.project_service import ProjectService
+from services.reels_service import ReelsService
+from services.content_pages_service import ContentPagesService
 from services.services_cms_service import ServicesCmsService
 from services.settings_service import SettingsService
 from services.skills_service import SkillsService
@@ -100,6 +102,15 @@ def create_app(config_overrides: dict | None = None) -> Flask:
     app.extensions["ongoing_projects_service"] = OngoingProjectsService(
         sheets_client=sheets_client,
         cache=cache_service,
+    )
+    app.extensions["reels_service"] = ReelsService(
+        sheets_client=sheets_client,
+        cache=cache_service,
+    )
+    app.extensions["content_pages_service"] = ContentPagesService(
+        sheets_client=sheets_client,
+        cache=cache_service,
+        local_dir=os.path.join(app.config["INSTANCE_DIR"], "content_pages"),
     )
     app.extensions["profile_service"] = ProfileService(sheets_client=sheets_client, cache=cache_service)
     app.extensions["skills_service"] = SkillsService(sheets_client=sheets_client, cache=cache_service)
@@ -213,6 +224,8 @@ def warm_cms_batch(app_obj: Flask, force_refresh: bool = False) -> None:
             ext["education_service"],
             ext["services_cms_service"],
             ext["ongoing_projects_service"],
+            ext["reels_service"],
+            ext["content_pages_service"],
         )
 
         with lock:

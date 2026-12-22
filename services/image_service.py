@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 ALLOWED_IMAGE_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif", "svg"}
 ALLOWED_DOCUMENT_EXTENSIONS = {"pdf"}
+ALLOWED_VIDEO_EXTENSIONS = {"mp4", "webm", "mov"}
 ALLOWED_MEDIA_DOC_EXTENSIONS = {"pdf", "doc", "docx", "txt", "csv", "zip", "md", "json"}
 
 
@@ -77,6 +78,30 @@ class ImageService:
             empty_msg="No PDF file was provided.",
             kind_label="document",
             folder="shubcodex_portfolio/files",
+            resource_type="raw",
+        )
+
+    def save_uploaded_video(self, file_storage) -> Dict[str, Any]:
+        """Validate and upload short reel video to Cloudinary (if configured) or local static/uploads."""
+        return self._save_uploaded_asset(
+            file_storage=file_storage,
+            allowed_extensions=ALLOWED_VIDEO_EXTENSIONS,
+            empty_msg="No video file was provided.",
+            kind_label="video",
+            folder="shubcodex_portfolio/reels",
+            resource_type="video",
+        )
+
+    def upload_raw_bytes(self, data: bytes, filename: str, mimetype: str = "text/html", folder: str = "shubcodex_portfolio/html") -> str:
+        """Upload raw bytes (e.g., large HTML content pages) to Cloudinary if configured."""
+        if not self.has_external_storage:
+            raise ValueError("Cloudinary is not configured.")
+        safe_name = secure_filename(filename or "page.html") or "page.html"
+        return self._upload_to_cloudinary(
+            data=data,
+            filename=safe_name,
+            mimetype=mimetype,
+            folder=folder,
             resource_type="raw",
         )
 

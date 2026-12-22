@@ -180,7 +180,7 @@
                             <div class="pd-carousel-track" id="pdCarouselTrack">
                                 {% for slide in gallery_slides %}
                                 <button type="button" class="pd-carousel-slide pd-lightbox-trigger" data-lightbox-src="{{ slide.src }}" data-lightbox-caption="{{ slide.caption }}" aria-label="Open {{ slide.caption }}">
-                                    <img src="{{ slide.src }}" alt="{{ slide.caption }}">
+                                    <img src="{{ slide.src }}" alt="{{ slide.caption }}" draggable="false">
                                 </button>
                                 {% endfor %}
                             </div>
@@ -303,9 +303,13 @@
                                                 <span class="pd-yt-row-left"><i class="fas fa-closed-captioning"></i> Captions</span>
                                                 <span class="pd-yt-row-right"><span class="pd-yt-captions-label">Off</span></span>
                                             </button>
-                                            <button type="button" class="pd-yt-mute-opt">
-                                                <i class="fas fa-volume-high"></i> <span>Mute Audio</span>
-                                            </button>
+                                            <div class="pd-yt-volume-opt">
+                                                <button type="button" class="pd-yt-vol-toggle" aria-label="Mute or unmute audio" title="Mute / Unmute">
+                                                    <i class="fas fa-volume-high"></i>
+                                                </button>
+                                                <input type="range" class="pd-yt-vol-slider" min="0" max="100" value="100" aria-label="Volume control">
+                                                <span class="pd-yt-vol-value">100%</span>
+                                            </div>
                                         </div>
                                         <div class="pd-yt-menu-view" data-view="quality">
                                             <button type="button" class="pd-yt-back-row" data-goto="main">
@@ -346,95 +350,96 @@
                     {% if shorts_embed %}
                     <div id="project-shorts" class="pd-media-panel {{ 'active' if not video_embed }}" data-media-panel="shorts" role="tabpanel">
                         <div class="pd-reel-showcase">
-                            <div class="pd-reel-bezel">
-                                <div class="pd-yt-player pd-yt-vertical" data-yt-player data-video-id="{{ shorts_embed.video_id }}">
-                                    <div class="pd-yt-stage">
-                                        <div class="pd-yt-target" id="ytTargetShorts"></div>
-                                        <div class="pd-yt-shield">
-                                            <button type="button" class="pd-yt-center-badge" aria-label="Play or pause short">
+                            <div class="pd-reel-spotlight">
+                                <div class="pd-reel-bezel">
+                                    <div class="pd-yt-player pd-yt-vertical" data-yt-player data-video-id="{{ shorts_embed.video_id }}">
+                                        <div class="pd-yt-stage">
+                                            <div class="pd-yt-target" id="ytTargetShorts"></div>
+                                            <div class="pd-yt-shield">
+                                                <button type="button" class="pd-yt-center-badge" aria-label="Play or pause short">
+                                                    <i class="fas fa-play"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div class="pd-yt-bar">
+                                            <button type="button" class="pd-yt-play-btn" aria-label="Play or pause">
                                                 <i class="fas fa-play"></i>
                                             </button>
-                                        </div>
-                                    </div>
-                                    <div class="pd-yt-bar">
-                                        <button type="button" class="pd-yt-play-btn" aria-label="Play or pause">
-                                            <i class="fas fa-play"></i>
-                                        </button>
-                                        <div class="pd-yt-progress" role="slider" aria-label="Shorts progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
-                                            <div class="pd-yt-progress-track">
-                                                <div class="pd-yt-progress-fill"></div>
-                                                <div class="pd-yt-progress-thumb"></div>
+                                            <div class="pd-yt-progress" role="slider" aria-label="Shorts progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+                                                <div class="pd-yt-progress-track">
+                                                    <div class="pd-yt-progress-fill"></div>
+                                                    <div class="pd-yt-progress-thumb"></div>
+                                                </div>
                                             </div>
-                                        </div>
-                                        <div class="pd-yt-settings-wrap">
-                                            <button type="button" class="pd-yt-settings-btn" aria-label="Shorts settings" aria-expanded="false" title="Settings">
-                                                <i class="fas fa-gear"></i>
+                                            <div class="pd-yt-settings-wrap">
+                                                <button type="button" class="pd-yt-settings-btn" aria-label="Shorts settings" aria-expanded="false" title="Settings">
+                                                    <i class="fas fa-gear"></i>
+                                                </button>
+                                                <div class="pd-yt-settings-menu" role="menu">
+                                                    <div class="pd-yt-menu-view active" data-view="main">
+                                                        <button type="button" class="pd-yt-menu-row" data-goto="quality">
+                                                            <span class="pd-yt-row-left"><i class="fas fa-sliders"></i> Quality</span>
+                                                            <span class="pd-yt-row-right"><span class="pd-yt-quality-label">Auto (1080p)</span> <i class="fas fa-chevron-right"></i></span>
+                                                        </button>
+                                                        <button type="button" class="pd-yt-menu-row" data-goto="speed">
+                                                            <span class="pd-yt-row-left"><i class="fas fa-gauge-high"></i> Playback Speed</span>
+                                                            <span class="pd-yt-row-right"><span class="pd-yt-speed-label">Normal</span> <i class="fas fa-chevron-right"></i></span>
+                                                        </button>
+                                                        <button type="button" class="pd-yt-menu-row pd-yt-captions-opt" aria-pressed="false">
+                                                            <span class="pd-yt-row-left"><i class="fas fa-closed-captioning"></i> Captions</span>
+                                                            <span class="pd-yt-row-right"><span class="pd-yt-captions-label">Off</span></span>
+                                                        </button>
+                                                        <div class="pd-yt-volume-opt">
+                                                            <button type="button" class="pd-yt-vol-toggle" aria-label="Mute or unmute audio" title="Mute / Unmute">
+                                                                <i class="fas fa-volume-high"></i>
+                                                            </button>
+                                                            <input type="range" class="pd-yt-vol-slider" min="0" max="100" value="100" aria-label="Volume control">
+                                                            <span class="pd-yt-vol-value">100%</span>
+                                                        </div>
+                                                    </div>
+                                                    <div class="pd-yt-menu-view" data-view="quality">
+                                                        <button type="button" class="pd-yt-back-row" data-goto="main">
+                                                            <i class="fas fa-chevron-left"></i> Quality
+                                                        </button>
+                                                        <div class="pd-yt-options-list pd-yt-quality-list">
+                                                            <button type="button" class="pd-yt-option active" data-quality="default"><span>Auto</span><i class="fas fa-check"></i></button>
+                                                            <button type="button" class="pd-yt-option" data-quality="hd1080"><span>1080p HD</span><i class="fas fa-check"></i></button>
+                                                            <button type="button" class="pd-yt-option" data-quality="hd720"><span>720p HD</span><i class="fas fa-check"></i></button>
+                                                            <button type="button" class="pd-yt-option" data-quality="large"><span>480p</span><i class="fas fa-check"></i></button>
+                                                            <button type="button" class="pd-yt-option" data-quality="medium"><span>360p</span><i class="fas fa-check"></i></button>
+                                                            <button type="button" class="pd-yt-option" data-quality="small"><span>240p</span><i class="fas fa-check"></i></button>
+                                                        </div>
+                                                    </div>
+                                                    <div class="pd-yt-menu-view" data-view="speed">
+                                                        <button type="button" class="pd-yt-back-row" data-goto="main">
+                                                            <i class="fas fa-chevron-left"></i> Playback Speed
+                                                        </button>
+                                                        <div class="pd-yt-options-list">
+                                                            <button type="button" class="pd-yt-option pd-yt-speed-opt" data-rate="0.5"><span>0.5x</span><i class="fas fa-check"></i></button>
+                                                            <button type="button" class="pd-yt-option pd-yt-speed-opt" data-rate="0.75"><span>0.75x</span><i class="fas fa-check"></i></button>
+                                                            <button type="button" class="pd-yt-option pd-yt-speed-opt active" data-rate="1"><span>Normal</span><i class="fas fa-check"></i></button>
+                                                            <button type="button" class="pd-yt-option pd-yt-speed-opt" data-rate="1.25"><span>1.25x</span><i class="fas fa-check"></i></button>
+                                                            <button type="button" class="pd-yt-option pd-yt-speed-opt" data-rate="1.5"><span>1.5x</span><i class="fas fa-check"></i></button>
+                                                            <button type="button" class="pd-yt-option pd-yt-speed-opt" data-rate="2"><span>2x</span><i class="fas fa-check"></i></button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <button type="button" class="pd-yt-fs-btn" aria-label="Toggle fullscreen" title="Fullscreen">
+                                                <i class="fas fa-expand"></i>
                                             </button>
-                                            <div class="pd-yt-settings-menu" role="menu">
-                                                <div class="pd-yt-menu-view active" data-view="main">
-                                                    <button type="button" class="pd-yt-menu-row" data-goto="quality">
-                                                        <span class="pd-yt-row-left"><i class="fas fa-sliders"></i> Quality</span>
-                                                        <span class="pd-yt-row-right"><span class="pd-yt-quality-label">Auto (1080p)</span> <i class="fas fa-chevron-right"></i></span>
-                                                    </button>
-                                                    <button type="button" class="pd-yt-menu-row" data-goto="speed">
-                                                        <span class="pd-yt-row-left"><i class="fas fa-gauge-high"></i> Playback Speed</span>
-                                                        <span class="pd-yt-row-right"><span class="pd-yt-speed-label">Normal</span> <i class="fas fa-chevron-right"></i></span>
-                                                    </button>
-                                                    <button type="button" class="pd-yt-menu-row pd-yt-captions-opt" aria-pressed="false">
-                                                        <span class="pd-yt-row-left"><i class="fas fa-closed-captioning"></i> Captions</span>
-                                                        <span class="pd-yt-row-right"><span class="pd-yt-captions-label">Off</span></span>
-                                                    </button>
-                                                    <button type="button" class="pd-yt-mute-opt">
-                                                        <i class="fas fa-volume-high"></i> <span>Mute Audio</span>
-                                                    </button>
-                                                </div>
-                                                <div class="pd-yt-menu-view" data-view="quality">
-                                                    <button type="button" class="pd-yt-back-row" data-goto="main">
-                                                        <i class="fas fa-chevron-left"></i> Quality
-                                                    </button>
-                                                    <div class="pd-yt-options-list pd-yt-quality-list">
-                                                        <button type="button" class="pd-yt-option active" data-quality="default"><span>Auto</span><i class="fas fa-check"></i></button>
-                                                        <button type="button" class="pd-yt-option" data-quality="hd1080"><span>1080p HD</span><i class="fas fa-check"></i></button>
-                                                        <button type="button" class="pd-yt-option" data-quality="hd720"><span>720p HD</span><i class="fas fa-check"></i></button>
-                                                        <button type="button" class="pd-yt-option" data-quality="large"><span>480p</span><i class="fas fa-check"></i></button>
-                                                        <button type="button" class="pd-yt-option" data-quality="medium"><span>360p</span><i class="fas fa-check"></i></button>
-                                                        <button type="button" class="pd-yt-option" data-quality="small"><span>240p</span><i class="fas fa-check"></i></button>
-                                                    </div>
-                                                </div>
-                                                <div class="pd-yt-menu-view" data-view="speed">
-                                                    <button type="button" class="pd-yt-back-row" data-goto="main">
-                                                        <i class="fas fa-chevron-left"></i> Playback Speed
-                                                    </button>
-                                                    <div class="pd-yt-options-list">
-                                                        <button type="button" class="pd-yt-option pd-yt-speed-opt" data-rate="0.5"><span>0.5x</span><i class="fas fa-check"></i></button>
-                                                        <button type="button" class="pd-yt-option pd-yt-speed-opt" data-rate="0.75"><span>0.75x</span><i class="fas fa-check"></i></button>
-                                                        <button type="button" class="pd-yt-option pd-yt-speed-opt active" data-rate="1"><span>Normal</span><i class="fas fa-check"></i></button>
-                                                        <button type="button" class="pd-yt-option pd-yt-speed-opt" data-rate="1.25"><span>1.25x</span><i class="fas fa-check"></i></button>
-                                                        <button type="button" class="pd-yt-option pd-yt-speed-opt" data-rate="1.5"><span>1.5x</span><i class="fas fa-check"></i></button>
-                                                        <button type="button" class="pd-yt-option pd-yt-speed-opt" data-rate="2"><span>2x</span><i class="fas fa-check"></i></button>
-                                                    </div>
-                                                </div>
-                                            </div>
                                         </div>
-                                        <button type="button" class="pd-yt-fs-btn" aria-label="Toggle fullscreen" title="Fullscreen">
-                                            <i class="fas fa-expand"></i>
-                                        </button>
                                     </div>
                                 </div>
                             </div>
 
-                            <div class="pd-reel-aside">
-                                <span class="pd-reel-badge"><i class="fas fa-film"></i> Shorts Highlight</span>
-                                <h3>{{ project.title }} — Quick Highlight</h3>
-                                <p>{{ project.short_description }}</p>
-                                {% if project.tags %}
-                                <div class="pd-reel-tags">
-                                    {% for tag in project.tags[:8] %}
-                                    <span class="project-tag"><i class="{{ tag.icon }}"></i> {{ tag.name }}</span>
-                                    {% endfor %}
-                                </div>
-                                {% endif %}
+                            {% if video_embed %}
+                            <div class="pd-reel-switch-row">
+                                <button type="button" class="btn btn-outline pd-btn-action pd-reel-switch-btn" data-open-media-tab="video">
+                                    <i class="fas fa-circle-play"></i> Watch Full Demo Video
+                                </button>
                             </div>
+                            {% endif %}
                         </div>
                     </div>
                     {% endif %}
@@ -443,7 +448,7 @@
             {% endif %}
 
             <!-- Redesigned Overview & Tech Stack Bento -->
-            <section class="pd-overview-bento" data-aos="fade-up" data-aos-duration="600">
+            <section id="project-overview" class="pd-overview-bento" data-aos="fade-up" data-aos-duration="600">
                 <div class="pd-overview-main">
                     <div class="pd-card-eyebrow"><i class="fas fa-sparkles"></i> Deep Dive</div>
                     <h2>Project Overview</h2>
@@ -601,10 +606,19 @@
 
     <!-- Full-screen Image Lightbox -->
     <div id="pdLightbox" class="pd-lightbox" role="dialog" aria-modal="true" aria-label="Image preview">
+        <div class="pd-lightbox-zoom-bar" aria-label="Zoom controls">
+            <button type="button" class="pd-lightbox-zoom-btn" id="pdLightboxZoomOut" aria-label="Zoom out" title="Zoom out">
+                <i class="fas fa-minus"></i>
+            </button>
+            <button type="button" class="pd-lightbox-zoom-reset" id="pdLightboxZoomReset" aria-label="Reset zoom" title="Reset zoom (100%)">100%</button>
+            <button type="button" class="pd-lightbox-zoom-btn" id="pdLightboxZoomIn" aria-label="Zoom in" title="Zoom in">
+                <i class="fas fa-plus"></i>
+            </button>
+        </div>
         <button type="button" class="pd-lightbox-close" id="pdLightboxClose" aria-label="Close image preview">&times;</button>
         <button type="button" class="pd-lightbox-nav pd-lightbox-prev" id="pdLightboxPrev" aria-label="Previous image"><i class="fas fa-chevron-left"></i></button>
         <div class="pd-lightbox-stage">
-            <img id="pdLightboxImg" src="{{ empty_image_url }}" alt="Enlarged project visual">
+            <img id="pdLightboxImg" src="{{ empty_image_url }}" alt="Enlarged project visual" draggable="false">
             <p id="pdLightboxCaption"></p>
         </div>
         <button type="button" class="pd-lightbox-nav pd-lightbox-next" id="pdLightboxNext" aria-label="Next image"><i class="fas fa-chevron-right"></i></button>
