@@ -846,54 +846,83 @@ document.addEventListener('DOMContentLoaded', function() {
                     adjustOngoingProjects();
                 }
 
-                const reelsSection = document.getElementById('ai-reels');
-                const reelsGrid = document.getElementById('aiReelsGrid');
-                if (reelsSection && reelsGrid) {
+                const allReelsGrid = document.getElementById('all-reels-grid');
+                const allReelsFilters = document.getElementById('allReelsFilters');
+
+                const buildReelCardHtml = (reel, idx) => {
+                    const thumbSrc = reel.thumbnail_url ? `/media/reel-thumb/${encodeURIComponent(reel.id || '')}` : '';
+                    const posterAttr = thumbSrc ? `poster="${esc(thumbSrc)}"` : '';
+                    const ytId = String(reel.youtube_video_id || '').trim();
+                    const topicStr = String(reel.topic || 'AI Education');
+                    const titleOverlay = `<div class="ai-reel-title-overlay"><h3 class="ai-reel-overlay-title">${esc(reel.title)}</h3></div>`;
+                    const frameHtml = reel.video_url ? `
+                        <div class="ai-reel-player" data-reel-player>
+                            <video src="${esc(reel.video_url)}" ${posterAttr} playsinline preload="metadata"></video>
+                            ${titleOverlay}
+                            <button type="button" class="ai-reel-center-play" aria-label="Play or pause ${esc(reel.title)}"><i class="fas fa-play"></i></button>
+                            <div class="ai-reel-controls">
+                                <button type="button" class="ai-reel-play-btn" aria-label="Play or pause"><i class="fas fa-play"></i></button>
+                                <input type="range" class="ai-reel-seek" min="0" max="100" value="0" aria-label="Seek">
+                                <button type="button" class="ai-reel-vol-btn" aria-label="Mute or unmute"><i class="fas fa-volume-high"></i></button>
+                                <input type="range" class="ai-reel-vol-slider" min="0" max="100" value="100" aria-label="Volume control">
+                                <button type="button" class="ai-reel-fs-btn" aria-label="Fullscreen"><i class="fas fa-expand"></i></button>
+                            </div>
+                        </div>
+                    ` : (ytId ? `
+                        <div class="ai-reel-player is-yt-reel" data-reel-yt-player data-video-id="${esc(ytId)}">
+                            <div class="ai-reel-yt-target" id="aiReelYt_${esc(reel.id || ytId)}_${idx}"></div>
+                            ${thumbSrc ? `<img src="${esc(thumbSrc)}" alt="${esc(reel.title)}" loading="lazy" class="ai-reel-yt-poster">` : ''}
+                            <div class="ai-reel-yt-shield"></div>
+                            ${titleOverlay}
+                            <button type="button" class="ai-reel-center-play" aria-label="Play or pause ${esc(reel.title)}"><i class="fas fa-play"></i></button>
+                            <div class="ai-reel-controls">
+                                <button type="button" class="ai-reel-play-btn" aria-label="Play or pause"><i class="fas fa-play"></i></button>
+                                <input type="range" class="ai-reel-seek" min="0" max="100" value="0" aria-label="Seek">
+                                <button type="button" class="ai-reel-vol-btn" aria-label="Mute or unmute"><i class="fas fa-volume-high"></i></button>
+                                <input type="range" class="ai-reel-vol-slider" min="0" max="100" value="100" aria-label="Volume control">
+                                <button type="button" class="ai-reel-fs-btn" aria-label="Fullscreen"><i class="fas fa-expand"></i></button>
+                            </div>
+                        </div>
+                    ` : (thumbSrc ? `
+                        <div class="ai-reel-poster-stage" data-embed-url="${esc(reel.embed_url)}">
+                            <img src="${esc(thumbSrc)}" alt="${esc(reel.title)}" loading="lazy" class="ai-reel-poster-img">
+                            <div class="ai-reel-title-overlay is-poster-overlay"><h3 class="ai-reel-overlay-title">${esc(reel.title)}</h3></div>
+                            <button type="button" class="ai-reel-center-play ai-reel-embed-trigger" aria-label="Play ${esc(reel.title)}"><i class="fas fa-play"></i></button>
+                        </div>
+                    ` : `
+                        <div class="ai-reel-poster-stage has-inline-embed">
+                            <iframe class="ai-reel-embed-iframe" src="${esc(reel.embed_url)}" title="${esc(reel.title)}" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe>
+                        </div>
+                    `));
+                    return `
+                        <article class="ai-reel-card" data-topic="${esc(topicStr.toLowerCase())}">
+                            <div class="ai-reel-frame ${(reel.video_url || ytId) ? 'has-direct-video' : 'is-embed-reel'}">${frameHtml}</div>
+                        </article>
+                    `;
+                };
+
+                if (allReelsGrid) {
                     if (!reels.length) {
-                        reelsSection.classList.add('is-hidden');
-                        reelsGrid.innerHTML = '';
+                        allReelsGrid.innerHTML = '<p style="text-align:center; color: var(--secondary-color); grid-column: 1 / -1;">No AI Reels published yet.</p>';
                     } else {
-                        reelsSection.classList.remove('is-hidden');
-                        reelsGrid.innerHTML = reels.map(reel => {
-                            const thumbSrc = reel.thumbnail_url ? `/media/reel-thumb/${encodeURIComponent(reel.id || '')}` : '';
-                            const posterAttr = thumbSrc ? `poster="${esc(thumbSrc)}"` : '';
-                            const frameHtml = reel.video_url ? `
-                                <div class="ai-reel-player" data-reel-player>
-                                    <video src="${esc(reel.video_url)}" ${posterAttr} playsinline preload="metadata"></video>
-                                    <button type="button" class="ai-reel-center-play" aria-label="Play or pause ${esc(reel.title)}"><i class="fas fa-play"></i></button>
-                                    <div class="ai-reel-controls">
-                                        <button type="button" class="ai-reel-play-btn" aria-label="Play or pause"><i class="fas fa-play"></i></button>
-                                        <input type="range" class="ai-reel-seek" min="0" max="100" value="0" aria-label="Seek">
-                                        <button type="button" class="ai-reel-vol-btn" aria-label="Mute or unmute"><i class="fas fa-volume-high"></i></button>
-                                        <input type="range" class="ai-reel-vol-slider" min="0" max="100" value="100" aria-label="Volume control">
-                                        <button type="button" class="ai-reel-fs-btn" aria-label="Fullscreen"><i class="fas fa-expand"></i></button>
-                                    </div>
-                                </div>
-                            ` : (thumbSrc ? `
-                                <div class="ai-reel-poster-stage" data-embed-url="${esc(reel.embed_url)}">
-                                    <img src="${esc(thumbSrc)}" alt="${esc(reel.title)}" loading="lazy" class="ai-reel-poster-img">
-                                    <button type="button" class="ai-reel-center-play ai-reel-embed-trigger" aria-label="Play ${esc(reel.title)}"><i class="fas fa-play"></i></button>
-                                    <span class="ai-reel-ig-chip"><i class="fab fa-instagram"></i> Reel</span>
-                                </div>
-                            ` : `
-                                <div class="ai-reel-poster-stage has-inline-embed">
-                                    <iframe class="ai-reel-embed-iframe" src="${esc(reel.embed_url)}" title="${esc(reel.title)}" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe>
-                                </div>
-                            `);
-                            return `
-                                <article class="ai-reel-card">
-                                    <div class="ai-reel-frame ${reel.video_url ? 'has-direct-video' : 'is-embed-reel'}">${frameHtml}</div>
-                                    <div class="ai-reel-meta">
-                                        <span class="ai-reel-topic"><i class="fas fa-sparkles"></i> ${esc(reel.topic || 'AI Education')}</span>
-                                        <h3 class="ai-reel-title">${esc(reel.title)}</h3>
-                                        ${reel.caption ? `<p class="ai-reel-caption">${esc(reel.caption)}</p>` : ''}
-                                    </div>
-                                </article>
-                            `;
-                        }).join('');
-                        if (typeof window.initAiReelsPlayers === 'function') {
-                            window.initAiReelsPlayers(reelsGrid);
+                        allReelsGrid.innerHTML = reels.map((reel, idx) => buildReelCardHtml(reel, idx + 1)).join('');
+                        if (allReelsFilters) {
+                            const seen = new Set();
+                            const topics = [];
+                            reels.forEach(r => {
+                                const t = String(r.topic || 'AI Education').trim();
+                                if (t && !seen.has(t.toLowerCase())) {
+                                    seen.add(t.toLowerCase());
+                                    topics.push(t);
+                                }
+                            });
+                            allReelsFilters.innerHTML = `<button type="button" class="reel-topic-btn active" data-reel-topic="all">All</button>` +
+                                topics.map(t => `<button type="button" class="reel-topic-btn" data-reel-topic="${esc(t.toLowerCase())}">${esc(t)}</button>`).join('');
                         }
+                        if (typeof window.initAiReelsPlayers === 'function') {
+                            window.initAiReelsPlayers(allReelsGrid);
+                        }
+                        setupReelTopicFiltering();
                     }
                 }
 
@@ -2430,14 +2459,197 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 });
 
-// AI Educational Reels Player (Custom Video Play/Pause + Volume Slider + Inline Instagram Embed)
+// AI Educational Reels Player (MP4 + YouTube Shorts/Video Custom Controls + Inline Instagram Embed)
 (function () {
-    function pauseOtherReels(exceptVideo) {
+    const ytReelControllers = [];
+
+    function pauseOtherReels(exceptSource) {
         document.querySelectorAll('.ai-reel-player video').forEach(v => {
-            if (v !== exceptVideo && !v.paused) {
+            if (v !== exceptSource && !v.paused) {
                 v.pause();
             }
         });
+        ytReelControllers.forEach(ctrl => {
+            if (ctrl !== exceptSource && ctrl.pause) {
+                ctrl.pause();
+            }
+        });
+    }
+
+    function ensureYouTubeApi(callback) {
+        if (typeof YT !== 'undefined' && YT.Player) {
+            callback();
+            return;
+        }
+        const prevReady = window.onYouTubeIframeAPIReady;
+        window.onYouTubeIframeAPIReady = function () {
+            if (typeof prevReady === 'function') prevReady();
+            callback();
+        };
+        if (!document.querySelector('script[src*="youtube.com/iframe_api"]')) {
+            const tag = document.createElement('script');
+            tag.src = 'https://www.youtube.com/iframe_api';
+            document.head.appendChild(tag);
+        }
+    }
+
+    function initYouTubeReelPlayer(playerEl) {
+        if (playerEl.dataset.ytReelMounted === 'true') return;
+        const videoId = playerEl.getAttribute('data-video-id');
+        const targetEl = playerEl.querySelector('.ai-reel-yt-target');
+        const shieldEl = playerEl.querySelector('.ai-reel-yt-shield');
+        const centerBtn = playerEl.querySelector('.ai-reel-center-play');
+        const playBtn = playerEl.querySelector('.ai-reel-play-btn');
+        const seekEl = playerEl.querySelector('.ai-reel-seek');
+        const volBtn = playerEl.querySelector('.ai-reel-vol-btn');
+        const volSlider = playerEl.querySelector('.ai-reel-vol-slider');
+        const fsBtn = playerEl.querySelector('.ai-reel-fs-btn');
+        if (!videoId || !targetEl || typeof YT === 'undefined' || !YT.Player) return;
+
+        playerEl.dataset.ytReelMounted = 'true';
+        if (!targetEl.id) targetEl.id = `aiReelYt_${Math.random().toString(36).slice(2, 10)}`;
+
+        let ytPlayer = null;
+        let isPlaying = false;
+        let lastVol = 100;
+        let currentVol = 100;
+        let progressTimer = null;
+
+        function syncPlayUI(playing) {
+            isPlaying = playing;
+            playerEl.classList.toggle('is-playing', playing);
+            if (playing) playerEl.classList.add('has-started');
+            const iconHtml = playing ? '<i class="fas fa-pause"></i>' : '<i class="fas fa-play"></i>';
+            if (playBtn) playBtn.innerHTML = iconHtml;
+            if (centerBtn) centerBtn.innerHTML = iconHtml;
+        }
+
+        function syncVol(val) {
+            const clamped = Math.max(0, Math.min(100, Math.round(val)));
+            currentVol = clamped;
+            if (clamped > 0) lastVol = clamped;
+            if (volSlider) {
+                volSlider.value = String(clamped);
+                volSlider.style.setProperty('--vol-pct', `${clamped}%`);
+            }
+            if (volBtn) {
+                const cls = clamped === 0 ? 'fas fa-volume-xmark' : (clamped < 50 ? 'fas fa-volume-low' : 'fas fa-volume-high');
+                volBtn.innerHTML = `<i class="${cls}"></i>`;
+            }
+            if (ytPlayer) {
+                try {
+                    if (clamped === 0) {
+                        ytPlayer.setVolume(0);
+                        ytPlayer.mute();
+                    } else {
+                        ytPlayer.unMute();
+                        ytPlayer.setVolume(clamped);
+                    }
+                } catch (_) {}
+            }
+        }
+
+        function startSeekLoop() {
+            clearInterval(progressTimer);
+            progressTimer = setInterval(() => {
+                if (!ytPlayer || !seekEl || typeof ytPlayer.getDuration !== 'function') return;
+                const dur = ytPlayer.getDuration() || 0;
+                const cur = ytPlayer.getCurrentTime() || 0;
+                if (dur > 0) seekEl.value = String(Math.round((cur / dur) * 100));
+            }, 250);
+        }
+
+        const ctrl = {
+            pause: function () {
+                if (ytPlayer && typeof ytPlayer.pauseVideo === 'function' && isPlaying) {
+                    ytPlayer.pauseVideo();
+                }
+            }
+        };
+        ytReelControllers.push(ctrl);
+
+        ytPlayer = new YT.Player(targetEl.id, {
+            videoId: videoId,
+            playerVars: {
+                controls: 0,
+                cc_load_policy: 0,
+                rel: 0,
+                modestbranding: 1,
+                iv_load_policy: 3,
+                fs: 0,
+                disablekb: 1,
+                playsinline: 1,
+                origin: window.location.origin
+            },
+            events: {
+                onReady: function () {
+                    syncVol(currentVol);
+                },
+                onStateChange: function (event) {
+                    if (event.data === YT.PlayerState.PLAYING || event.data === YT.PlayerState.BUFFERING) {
+                        if (event.data === YT.PlayerState.PLAYING) {
+                            pauseOtherReels(ctrl);
+                            syncPlayUI(true);
+                            startSeekLoop();
+                        }
+                    } else if (event.data === YT.PlayerState.PAUSED) {
+                        syncPlayUI(false);
+                        clearInterval(progressTimer);
+                    } else if (event.data === YT.PlayerState.ENDED) {
+                        syncPlayUI(false);
+                        if (seekEl) seekEl.value = '100';
+                        clearInterval(progressTimer);
+                    }
+                }
+            }
+        });
+
+        function togglePlay() {
+            if (!ytPlayer || typeof ytPlayer.playVideo !== 'function') return;
+            if (isPlaying) ytPlayer.pauseVideo();
+            else {
+                pauseOtherReels(ctrl);
+                ytPlayer.playVideo();
+            }
+        }
+
+        if (centerBtn) centerBtn.addEventListener('click', togglePlay);
+        if (playBtn) playBtn.addEventListener('click', togglePlay);
+        if (shieldEl) shieldEl.addEventListener('click', togglePlay);
+
+        if (seekEl) {
+            seekEl.addEventListener('input', function () {
+                if (!ytPlayer || typeof ytPlayer.getDuration !== 'function') return;
+                const dur = ytPlayer.getDuration() || 0;
+                if (dur > 0) ytPlayer.seekTo((parseFloat(this.value || '0') / 100) * dur, true);
+            });
+        }
+
+        if (volSlider) {
+            volSlider.addEventListener('input', function () {
+                syncVol(parseInt(this.value || '0', 10) || 0);
+            });
+        }
+
+        if (volBtn) {
+            volBtn.addEventListener('click', function () {
+                if (currentVol === 0) syncVol(lastVol > 0 ? lastVol : 100);
+                else syncVol(0);
+            });
+        }
+
+        if (fsBtn) {
+            fsBtn.addEventListener('click', function () {
+                if (document.fullscreenElement === playerEl && document.exitFullscreen) {
+                    document.exitFullscreen().catch(() => {});
+                } else if (playerEl.requestFullscreen) {
+                    playerEl.requestFullscreen().catch(() => {});
+                }
+            });
+        }
+
+        syncVol(100);
+        syncPlayUI(false);
     }
 
     function initAiReelsPlayers(scope) {
@@ -2539,6 +2751,11 @@ document.addEventListener('DOMContentLoaded', function () {
             syncPlayState();
         });
 
+        const ytReelEls = Array.from(root.querySelectorAll('.ai-reel-player[data-reel-yt-player]'));
+        if (ytReelEls.length) {
+            ensureYouTubeApi(() => ytReelEls.forEach(initYouTubeReelPlayer));
+        }
+
         root.querySelectorAll('.ai-reel-poster-stage[data-embed-url]').forEach(stage => {
             if (stage.dataset.reelBound === 'true') return;
             stage.dataset.reelBound = 'true';
@@ -2561,5 +2778,29 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     window.initAiReelsPlayers = initAiReelsPlayers;
-    document.addEventListener('DOMContentLoaded', () => initAiReelsPlayers(document));
+    window.pauseAllAiReels = () => pauseOtherReels(null);
+    document.addEventListener('DOMContentLoaded', () => {
+        initAiReelsPlayers(document);
+        setupReelTopicFiltering();
+    });
 })();
+
+function setupReelTopicFiltering() {
+    const topicBtns = Array.from(document.querySelectorAll('.reel-topic-btn'));
+    const reelCards = Array.from(document.querySelectorAll('#all-reels-grid .ai-reel-card'));
+    if (!topicBtns.length || !reelCards.length) return;
+
+    topicBtns.forEach(btn => {
+        if (btn.dataset.topicBound === 'true') return;
+        btn.dataset.topicBound = 'true';
+        btn.addEventListener('click', function () {
+            const topic = (this.getAttribute('data-reel-topic') || 'all').toLowerCase();
+            topicBtns.forEach(b => b.classList.toggle('active', b === this));
+            if (typeof window.pauseAllAiReels === 'function') window.pauseAllAiReels();
+            reelCards.forEach(card => {
+                const cardTopic = (card.getAttribute('data-topic') || '').toLowerCase();
+                card.style.display = (topic === 'all' || cardTopic === topic) ? '' : 'none';
+            });
+        });
+    });
+}

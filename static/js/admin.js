@@ -238,6 +238,21 @@
             });
         });
 
+        // Smooth scroll & pulse highlight for internal anchor links on admin pages
+        document.addEventListener("click", function (e) {
+            const hashLink = e.target.closest('a[href^="#"]');
+            if (!hashLink) return;
+            const hash = hashLink.getAttribute("href");
+            if (!hash || hash.length < 2) return;
+            const target = document.getElementById(hash.slice(1));
+            if (!target) return;
+            e.preventDefault();
+            target.scrollIntoView({ behavior: "smooth", block: "start" });
+            target.classList.remove("form-highlight-pulse");
+            void target.offsetWidth;
+            target.classList.add("form-highlight-pulse");
+        });
+
         // Navigation feedback (sidebar + internal admin links)
         document.addEventListener("click", function (e) {
             const link = e.target.closest('a.nav-item[href], a.btn[href^="/admin"]');

@@ -1,0 +1,73 @@
+{% macro render_reel_card(reel, empty_image_url, loop_idx=1) %}
+{% set thumb_src = ('/media/reel-thumb/' + reel.id) if reel.thumbnail_url else empty_image_url %}
+{% set topic_val = (reel.topic or 'AI Education') %}
+<article class="ai-reel-card" data-topic="{{ topic_val|lower }}" data-aos="fade-up" data-aos-duration="600" data-aos-delay="{{ loop_idx * 60 }}">
+    <div class="ai-reel-frame {{ 'has-direct-video' if (reel.video_url or reel.youtube_video_id) else 'is-embed-reel' }}">
+        {% if reel.video_url %}
+        <div class="ai-reel-player" data-reel-player>
+            <video src="{{ reel.video_url }}" poster="{{ thumb_src }}" playsinline preload="metadata"></video>
+            <div class="ai-reel-title-overlay">
+                <h3 class="ai-reel-overlay-title">{{ reel.title }}</h3>
+            </div>
+            <button type="button" class="ai-reel-center-play" aria-label="Play or pause {{ reel.title }}">
+                <i class="fas fa-play"></i>
+            </button>
+            <div class="ai-reel-controls">
+                <button type="button" class="ai-reel-play-btn" aria-label="Play or pause">
+                    <i class="fas fa-play"></i>
+                </button>
+                <input type="range" class="ai-reel-seek" min="0" max="100" value="0" aria-label="Seek">
+                <button type="button" class="ai-reel-vol-btn" aria-label="Mute or unmute" title="Mute / Unmute">
+                    <i class="fas fa-volume-high"></i>
+                </button>
+                <input type="range" class="ai-reel-vol-slider" min="0" max="100" value="100" aria-label="Volume control">
+                <button type="button" class="ai-reel-fs-btn" aria-label="Fullscreen" title="Fullscreen">
+                    <i class="fas fa-expand"></i>
+                </button>
+            </div>
+        </div>
+        {% elif reel.youtube_video_id %}
+        <div class="ai-reel-player is-yt-reel" data-reel-yt-player data-video-id="{{ reel.youtube_video_id }}">
+            <div class="ai-reel-yt-target" id="aiReelYt_{{ reel.id }}_{{ loop_idx }}"></div>
+            {% if reel.thumbnail_url %}
+            <img src="{{ thumb_src }}" alt="{{ reel.title }}" loading="lazy" class="ai-reel-yt-poster">
+            {% endif %}
+            <div class="ai-reel-yt-shield"></div>
+            <div class="ai-reel-title-overlay">
+                <h3 class="ai-reel-overlay-title">{{ reel.title }}</h3>
+            </div>
+            <button type="button" class="ai-reel-center-play" aria-label="Play or pause {{ reel.title }}">
+                <i class="fas fa-play"></i>
+            </button>
+            <div class="ai-reel-controls">
+                <button type="button" class="ai-reel-play-btn" aria-label="Play or pause">
+                    <i class="fas fa-play"></i>
+                </button>
+                <input type="range" class="ai-reel-seek" min="0" max="100" value="0" aria-label="Seek">
+                <button type="button" class="ai-reel-vol-btn" aria-label="Mute or unmute" title="Mute / Unmute">
+                    <i class="fas fa-volume-high"></i>
+                </button>
+                <input type="range" class="ai-reel-vol-slider" min="0" max="100" value="100" aria-label="Volume control">
+                <button type="button" class="ai-reel-fs-btn" aria-label="Fullscreen" title="Fullscreen">
+                    <i class="fas fa-expand"></i>
+                </button>
+            </div>
+        </div>
+        {% elif reel.thumbnail_url %}
+        <div class="ai-reel-poster-stage" data-embed-url="{{ reel.embed_url }}">
+            <img src="{{ thumb_src }}" alt="{{ reel.title }}" loading="lazy" class="ai-reel-poster-img">
+            <div class="ai-reel-title-overlay is-poster-overlay">
+                <h3 class="ai-reel-overlay-title">{{ reel.title }}</h3>
+            </div>
+            <button type="button" class="ai-reel-center-play ai-reel-embed-trigger" aria-label="Play {{ reel.title }}">
+                <i class="fas fa-play"></i>
+            </button>
+        </div>
+        {% else %}
+        <div class="ai-reel-poster-stage has-inline-embed">
+            <iframe class="ai-reel-embed-iframe" src="{{ reel.embed_url }}" title="{{ reel.title }}" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe>
+        </div>
+        {% endif %}
+    </div>
+</article>
+{% endmacro %}

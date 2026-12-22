@@ -47,9 +47,9 @@
         <div class="stat-sub">PNG, JPG, WebP, SVG</div>
     </div>
     <div class="stat-card">
-        <div class="stat-label"><span>PDFs &amp; Documents</span><span class="stat-icon-well" style="color:var(--warning);"><i class="fas fa-file-pdf"></i></span></div>
+        <div class="stat-label"><span>PDFs, HTML &amp; Docs</span><span class="stat-icon-well" style="color:var(--warning);"><i class="fas fa-file-pdf"></i></span></div>
         <div class="stat-value" style="color:var(--warning);" id="mediaStatDocs">--</div>
-        <div class="stat-sub">Resumes, PDFs, Docs</div>
+        <div class="stat-sub">Resumes, PDFs, HTML, Docs</div>
     </div>
     <div class="stat-card">
         <div class="stat-label"><span>Cloud Storage Used</span><span class="stat-icon-well" style="color:var(--success);"><i class="fas fa-hard-drive"></i></span></div>
@@ -69,6 +69,9 @@
             </button>
             <button type="button" class="media-filter-btn" data-media-filter="document">
                 <i class="fas fa-file-pdf"></i> PDFs &amp; Docs
+            </button>
+            <button type="button" class="media-filter-btn" data-media-filter="html">
+                <i class="fas fa-file-code"></i> HTML Files
             </button>
         </div>
 
@@ -239,16 +242,27 @@ document.addEventListener("DOMContentLoaded", function () {
     function docIconClass(fmt) {
         const f = String(fmt || "").toLowerCase();
         if (f === "pdf") return "fas fa-file-pdf";
+        if (f === "html" || f === "htm") return "fas fa-file-code";
         if (f === "doc" || f === "docx") return "fas fa-file-word";
         if (f === "csv" || f === "xlsx") return "fas fa-file-csv";
         if (f === "zip") return "fas fa-file-zipper";
         return "fas fa-file-lines";
     }
 
+    function isHtmlAsset(item) {
+        const fmt = String((item && item.format) || "").toLowerCase();
+        const fname = String((item && item.filename) || "").toLowerCase();
+        return fmt === "html" || fmt === "htm" || fname.endsWith(".html") || fname.endsWith(".htm");
+    }
+
     function getFilteredAssets() {
         const q = (searchEl ? searchEl.value : "").trim().toLowerCase();
         return allAssets.filter(item => {
-            if (currentFilter !== "all" && item.kind !== currentFilter) return false;
+            if (currentFilter === "html") {
+                if (!isHtmlAsset(item)) return false;
+            } else if (currentFilter !== "all" && item.kind !== currentFilter) {
+                return false;
+            }
             if (!q) return true;
             const hay = `${item.filename} ${item.folder} ${item.public_id} ${item.format}`.toLowerCase();
             return hay.includes(q);
@@ -298,10 +312,11 @@ document.addEventListener("DOMContentLoaded", function () {
             const isDoc = asset.kind === "document";
             const fmtUpper = window.escapeHtml((asset.format || asset.resource_type || "FILE").toUpperCase());
             const dims = (!isDoc && asset.width && asset.height) ? `${asset.width}x${asset.height}` : "";
+            const isHtmlDoc = isHtmlAsset(asset);
             const previewHtml = isDoc
-                ? `<div class="media-doc-placeholder ${asset.format === 'pdf' ? 'is-pdf' : ''}">
-                        <i class="${docIconClass(asset.format)}"></i>
-                        <span>${fmtUpper} Document</span>
+                ? `<div class="media-doc-placeholder ${asset.format === 'pdf' ? 'is-pdf' : (isHtmlDoc ? 'is-html' : '')}">
+                        <i class="${docIconClass(isHtmlDoc ? 'html' : asset.format)}"></i>
+                        <span>${isHtmlDoc ? 'HTML Page' : `${fmtUpper} Document`}</span>
                    </div>`
                 : `<img src="${window.escapeHtml(asset.url)}" alt="${window.escapeHtml(asset.filename)}" loading="lazy">`;
 
@@ -334,7 +349,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         ${!isDoc && (asset.format || "").toLowerCase() !== "svg" ? `<button type="button" class="btn btn-secondary btn-sm" data-media-act="compress" title="Convert format, compress size &amp; overwrite in-place">
                             <i class="fas fa-compress"></i> Compress
                         </button>` : ""}
-                        <button type="button" class="btn btn-primary btn-sm" data-media-act="apply" data-kind="${asset.kind}" data-url="${window.escapeHtml(asset.url)}" title="Apply directly to Profile or Project">
+                        <button type="button" class="btn btn-primary btn-sm" data-media-act="apply" data-kind="${asset.kind}" data-format="${window.escapeHtml(asset.format || '')}" data-url="${window.escapeHtml(asset.url)}" title="Apply directly to Profile, Project, or Share Link">
                             <i class="fas fa-wand-magic-sparkles"></i> Direct Update
                         </button>
                         <button type="button" class="btn btn-danger btn-sm" data-media-act="delete" title="Delete permanently from Cloudinary">
@@ -408,15 +423,23 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
-    function openApplyModal(url, kind) {
+    function openApplyModal(url, kind, format) {
         applyUrlInput.value = url;
         applyUrlPreview.textContent = url;
 
         const isDoc = kind === "document";
-        const options = isDoc
+        const isHtml = ["html", "htm"].includes(String(format || "").toLowerCase()) || /\.(html|htm)(\?|$)/i.test(url);
+        const options = isHtml
+            ? [
+                { value: "content_page", label: "Create Shareable HTML Page (/content/<slug>)", needsProject: false },
+                { value: "project_docs", label: "Project Documentation URL", needsProject: true },
+                { value: "resume_pdf", label: "Portfolio Resume / CV PDF (Profile)", needsProject: false }
+            ]
+            : isDoc
             ? [
                 { value: "resume_pdf", label: "Portfolio Resume / CV PDF (Profile)", needsProject: false },
-                { value: "project_docs", label: "Project Documentation URL", needsProject: true }
+                { value: "project_docs", label: "Project Documentation URL", needsProject: true },
+                { value: "content_page", label: "Create Shareable HTML Page (/content/<slug>)", needsProject: false }
             ]
             : [
                 { value: "profile_image", label: "Hero Profile Photo (Profile)", needsProject: false },
@@ -525,9 +548,9 @@ document.addEventListener("DOMContentLoaded", function () {
     if (uploadBtn) {
         uploadBtn.addEventListener("click", function () {
             window.openUploadModal({
-                title: "Upload Photo, PDF, or Document",
-                subtitle: "Drag & drop or browse images (PNG/JPG/WebP/SVG) or docs (PDF/DOCX/TXT/CSV/ZIP, max 5 MB)",
-                accept: "image/*,.pdf,.doc,.docx,.txt,.csv,.zip,.md,.json",
+                title: "Upload Photo, PDF, HTML, or Document",
+                subtitle: "Drag & drop or browse images (PNG/JPG/WebP/SVG) or docs (PDF/HTML/DOCX/TXT/CSV/ZIP, max 5 MB)",
+                accept: "image/*,.pdf,.html,.htm,.doc,.docx,.txt,.csv,.zip,.md,.json",
                 multiple: true,
                 enableMediaLibrary: false,
                 endpoint: "/admin/api/cloudinary/assets/upload",
@@ -560,7 +583,8 @@ document.addEventListener("DOMContentLoaded", function () {
         if (action === "apply") {
             const url = btn.getAttribute("data-url") || (assetObj && assetObj.url) || "";
             const kind = btn.getAttribute("data-kind") || (assetObj && assetObj.kind) || "image";
-            openApplyModal(url, kind);
+            const fmt = btn.getAttribute("data-format") || (assetObj && assetObj.format) || "";
+            openApplyModal(url, kind, fmt);
             return;
         }
 
@@ -569,7 +593,7 @@ document.addEventListener("DOMContentLoaded", function () {
             window.openUploadModal({
                 title: `Replace "${assetObj ? assetObj.filename : publicId}"`,
                 subtitle: "Overwrites the exact Cloudinary file in-place & purges CDN cache",
-                accept: isDoc ? ".pdf,.doc,.docx,.txt,.csv,.zip,.md,.json" : "image/*",
+                accept: isDoc ? ".pdf,.html,.htm,.doc,.docx,.txt,.csv,.zip,.md,.json" : "image/*",
                 multiple: false,
                 enableMediaLibrary: false,
                 endpoint: "/admin/api/cloudinary/assets/replace",

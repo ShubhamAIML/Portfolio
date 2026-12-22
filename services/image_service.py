@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 ALLOWED_IMAGE_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif", "svg"}
 ALLOWED_DOCUMENT_EXTENSIONS = {"pdf"}
 ALLOWED_VIDEO_EXTENSIONS = {"mp4", "webm", "mov"}
-ALLOWED_MEDIA_DOC_EXTENSIONS = {"pdf", "doc", "docx", "txt", "csv", "zip", "md", "json"}
+ALLOWED_MEDIA_DOC_EXTENSIONS = {"pdf", "doc", "docx", "txt", "csv", "zip", "md", "json", "html", "htm"}
 
 
 class ImageService:
@@ -275,6 +275,8 @@ class ImageService:
                 fmt = str(item.get("format") or "").strip().lower()
                 if not fmt and "." in public_id.rsplit("/", 1)[-1]:
                     fmt = public_id.rsplit(".", 1)[-1].lower()
+                if not fmt and "." in raw_url.split("?", 1)[0].rsplit("/", 1)[-1]:
+                    fmt = raw_url.split("?", 1)[0].rsplit("/", 1)[-1].rsplit(".", 1)[-1].lower()
                 is_doc = self._is_document_asset(res_type, fmt, public_id, raw_url)
                 kind = "document" if is_doc else "image"
                 base_name = public_id.rsplit("/", 1)[-1]

@@ -10,6 +10,8 @@ import requests  # pyrefly: ignore[untyped-import]
 
 from models.schemas import (
     CONTENT_PAGES_HEADERS,
+    _extract_google_drive_file_id,
+    convert_google_drive_download_url,
     is_safe_url,
     parse_int,
     slugify,
@@ -23,6 +25,28 @@ from services.google_sheets import GoogleSheetsClient
 
 SHEET_HTML_CHAR_LIMIT = 45000
 VALID_CONTENT_STATUSES = ("active", "hidden")
+_EXTERNAL_HTML_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+}
+
+
+def infer_content_storage_provider(item: Dict[str, Any]) -> str:
+    storage_url = str(item.get("storage_url") or "").strip().lower()
+    if "res.cloudinary.com" in storage_url or "cloudinary.com/" in storage_url:
+        return "cloudinary"
+    if "drive.google.com" in storage_url or "drive.usercontent.google.com" in storage_url or "docs.google.com" in storage_url:
+        return "gdrive"
+    if storage_url.startswith("local://"):
+        return "local"
+    if storage_url.startswith(("http://", "https://")):
+        return "external"
+    if item.get("html_content"):
+        return "sheets"
+    return "sheets"
 
 
 def normalize_content_page(data: Dict[str, Any], existing: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -35,12 +59,17 @@ def normalize_content_page(data: Dict[str, Any], existing: Optional[Dict[str, An
 
     html_content = str(data.get("html_content", "") or "")
     storage_url = str(data.get("storage_url", "") or "").strip()
+    if storage_url and not storage_url.startswith("local://"):
+        if not is_safe_url(storage_url, allow_relative=False):
+            raise ValueError("External HTML URL must be a valid http(s) URL.")
+        if "drive.google.com" in storage_url.lower() or "docs.google.com" in storage_url.lower():
+            storage_url = convert_google_drive_download_url(storage_url)
     if not html_content and not storage_url and existing:
         html_content = str(existing.get("html_content", "") or "")
         storage_url = str(existing.get("storage_url", "") or "").strip()
 
     if not html_content and not storage_url:
-        raise ValueError("Please upload an HTML file or paste HTML content.")
+        raise ValueError("Please upload an HTML file or provide a Google Drive / External HTML link.")
 
     if len(html_content) > SHEET_HTML_CHAR_LIMIT and not storage_url:
         raise ValueError("HTML content exceeds Google Sheets cell limit without external storage URL.")
@@ -138,6 +167,7 @@ class ContentPagesService(BaseCollectionService):
                 "slug": item.get("slug", ""),
                 "filename": item.get("filename", ""),
                 "storage_url": item.get("storage_url", ""),
+                "storage_provider": infer_content_storage_provider(item),
                 "size_bytes": item.get("size_bytes", 0),
                 "status": item.get("status", "active"),
                 "created_at": item.get("created_at", ""),
@@ -170,6 +200,7 @@ class ContentPagesService(BaseCollectionService):
         filename: str,
         slug: str = "",
         image_service: Any = None,
+        storage_mode: str = "auto",
     ) -> Dict[str, Any]:
         if not raw_bytes:
             raise ValueError("Uploaded HTML file is empty.")
@@ -180,12 +211,37 @@ class ContentPagesService(BaseCollectionService):
 
         clean_title = (title or "").strip() or os.path.splitext(filename or "Shared Page")[0].replace("-", " ").replace("_", " ").strip()
         unique_slug = self.ensure_unique_slug(slug or clean_title)
+        mode = (storage_mode or "auto").strip().lower()
+        if mode not in {"auto", "cloudinary"}:
+            mode = "auto"
+
+        has_cloud = bool(image_service and getattr(image_service, "has_external_storage", False))
+        if mode == "cloudinary" and not has_cloud:
+            raise ValueError("Cloudinary is not configured in .env. Add CLOUDINARY_* credentials or use Auto / Google Drive link.")
 
         inline_html = ""
         storage_url = ""
-        if len(html_text) <= SHEET_HTML_CHAR_LIMIT:
+        if mode == "cloudinary":
+            storage_url = image_service.upload_raw_bytes(
+                raw_bytes,
+                filename=f"{unique_slug}.html",
+                mimetype="text/html; charset=utf-8",
+            )
+            # Keep compact inline HTML backup in Sheets (<=45KB) so /content/<slug> always loads even if Cloudinary blocks raw HTML delivery
+            if len(html_text) <= SHEET_HTML_CHAR_LIMIT:
+                inline_html = html_text
+        elif len(html_text) <= SHEET_HTML_CHAR_LIMIT:
             inline_html = html_text
-        elif image_service and getattr(image_service, "has_external_storage", False):
+            if has_cloud:
+                try:
+                    storage_url = image_service.upload_raw_bytes(
+                        raw_bytes,
+                        filename=f"{unique_slug}.html",
+                        mimetype="text/html; charset=utf-8",
+                    )
+                except Exception:
+                    storage_url = ""
+        elif has_cloud:
             storage_url = image_service.upload_raw_bytes(
                 raw_bytes,
                 filename=f"{unique_slug}.html",
@@ -207,6 +263,45 @@ class ContentPagesService(BaseCollectionService):
                 "html_content": inline_html,
                 "storage_url": storage_url,
                 "size_bytes": len(raw_bytes),
+                "status": "active",
+            }
+        )
+
+    def create_from_external_url(
+        self,
+        title: str,
+        external_url: str,
+        slug: str = "",
+    ) -> Dict[str, Any]:
+        """Create a shareable /content/<slug> page backed by Google Drive, Cloudinary, or external HTTPS HTML URL."""
+        cleaned_url = (external_url or "").strip()
+        if not cleaned_url or not is_safe_url(cleaned_url, allow_relative=False):
+            raise ValueError("Please enter a valid https:// link (Google Drive, Cloudinary, or hosted HTML URL).")
+
+        lower_url = cleaned_url.lower()
+        if "drive.google.com" in lower_url or "docs.google.com" in lower_url:
+            file_id = _extract_google_drive_file_id(cleaned_url)
+            if not file_id:
+                raise ValueError("Could not detect Google Drive File ID. Use a link like drive.google.com/file/d/<ID>/view.")
+            cleaned_url = convert_google_drive_download_url(cleaned_url)
+            default_filename = f"drive_{file_id[:10]}.html"
+        else:
+            tail = cleaned_url.split("?")[0].rstrip("/").rsplit("/", 1)[-1] or "page.html"
+            default_filename = tail if "." in tail else f"{tail}.html"
+
+        clean_title = (title or "").strip()
+        if not clean_title:
+            raise ValueError("Page title is required.")
+        unique_slug = self.ensure_unique_slug(slug or clean_title)
+
+        return self.create(
+            {
+                "title": clean_title,
+                "slug": unique_slug,
+                "filename": default_filename,
+                "html_content": "",
+                "storage_url": cleaned_url,
+                "size_bytes": 0,
                 "status": "active",
             }
         )
@@ -237,8 +332,25 @@ class ContentPagesService(BaseCollectionService):
             cached_body = self.cache.get(cache_key)
             if isinstance(cached_body, str) and cached_body:
                 return match, cached_body
+
+            fetch_url = storage_url
+            is_drive = "drive.google.com" in storage_url.lower() or "docs.google.com" in storage_url.lower()
+            if is_drive:
+                fetch_url = convert_google_drive_download_url(storage_url)
+
             try:
-                resp = requests.get(storage_url, timeout=10)
+                resp = requests.get(fetch_url, headers=_EXTERNAL_HTML_HEADERS, timeout=12, allow_redirects=True)
+                if is_drive and resp.url and "accounts.google.com" in resp.url.lower():
+                    return None
+                if is_drive and resp.ok and "drive.google.com" in (resp.url or "").lower() and "confirm=" in (resp.text or ""):
+                    file_id = _extract_google_drive_file_id(storage_url)
+                    if file_id:
+                        resp = requests.get(
+                            f"https://drive.usercontent.google.com/download?id={file_id}&export=download&confirm=t",
+                            headers=_EXTERNAL_HTML_HEADERS,
+                            timeout=12,
+                            allow_redirects=True,
+                        )
                 if resp.ok and resp.text:
                     self.cache.set(cache_key, resp.text)
                     return match, resp.text

@@ -1074,6 +1074,7 @@ def test_cloudinary_media_library_manage_replace_delete_and_apply(app_ctx, monke
     assert 'data-media-act="compress"' in media_html
     assert 'id="mediaLoadMoreBtn"' in media_html
     assert 'id="uploadLibPager"' in media_html
+    assert 'data-media-filter="html"' in media_html
     assert 'id="applyAssetModalBackdrop"' in media_html
     assert "showConfirmModal" in media_html
     assert "/admin/api/cloudinary/assets/delete" in media_html
@@ -1146,7 +1147,15 @@ def test_cloudinary_media_library_manage_replace_delete_and_apply(app_ctx, monke
                             "bytes": 102400,
                             "created_at": "2026-12-06T13:00:00Z",
                             "secure_url": "https://res.cloudinary.com/demo-cloud/raw/upload/v1/shubcodex_portfolio/files/Resume_2026.pdf",
-                        }
+                        },
+                        {
+                            "public_id": "shubcodex_portfolio/html/study-guide.html",
+                            "resource_type": "raw",
+                            "format": "",
+                            "bytes": 18400,
+                            "created_at": "2026-12-06T12:30:00Z",
+                            "secure_url": "https://res.cloudinary.com/demo-cloud/raw/upload/v1/shubcodex_portfolio/html/study-guide.html",
+                        },
                     ]
                 },
             )
@@ -1192,9 +1201,10 @@ def test_cloudinary_media_library_manage_replace_delete_and_apply(app_ctx, monke
     list_resp = client.get("/admin/api/cloudinary/assets?resource_type=all")
     assert list_resp.status_code == 200
     list_json = list_resp.get_json()
-    assert list_json["stats"]["total"] == 2
+    assert list_json["stats"]["total"] == 3
     assert list_json["stats"]["images"] == 1
-    assert list_json["stats"]["documents"] == 1
+    assert list_json["stats"]["documents"] == 2
+    assert any(a["format"] == "html" and a["filename"] == "study-guide.html" for a in list_json["assets"])
     assert list_json["has_more"] is True
     assert list_json["next_cursors"]["image"] == "img_page_2"
     assert list_json["next_cursors"]["raw"] == ""
@@ -1209,7 +1219,7 @@ def test_cloudinary_media_library_manage_replace_delete_and_apply(app_ctx, monke
     assert "/image/upload/f_auto,q_auto/" in img_asset["url"]
     assert doc_asset["filename"] == "Resume_2026.pdf"
 
-    # 2. Upload general document (.docx) from Media Library
+    # 2. Upload general document (.docx) & HTML file (.html) from Media Library + apply HTML to share link
     up_doc = client.post(
         "/admin/api/cloudinary/assets/upload",
         headers={"X-CSRF-Token": csrf},
@@ -1218,6 +1228,26 @@ def test_cloudinary_media_library_manage_replace_delete_and_apply(app_ctx, monke
     )
     assert up_doc.status_code == 200
     assert up_doc.get_json()["kind"] == "document"
+
+    up_html = client.post(
+        "/admin/api/cloudinary/assets/upload",
+        headers={"X-CSRF-Token": csrf},
+        data={"file": (io.BytesIO(b"<html><body>Media Lib HTML</body></html>"), "cheatsheet.html")},
+        content_type="multipart/form-data",
+    )
+    assert up_html.status_code == 200
+    assert up_html.get_json()["kind"] == "document"
+
+    apply_html = client.post(
+        "/admin/api/cloudinary/apply",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "target": "content_page",
+            "url": "https://res.cloudinary.com/demo-cloud/raw/upload/v1/shubcodex_portfolio/html/study-guide.html",
+        },
+    )
+    assert apply_html.status_code == 200
+    assert apply_html.get_json()["share_path"] == "/content/study-guide"
 
     # 3. Direct in-place replacement (overwrite=true, invalidate=true)
     rep_resp = client.post(
@@ -1914,6 +1944,19 @@ def test_ai_reels_cms_inspect_and_public_portfolio(app_ctx, monkeypatch):
     assert parsed is not None
     assert parsed["shortcode"] == "Cx9AiEducat"
     assert parsed["embed_url"] == "https://www.instagram.com/reel/Cx9AiEducat/embed/"
+
+    parsed_user_reel = parse_instagram_reel("https://www.instagram.com/shubham.kumar.shiv/reel/DhPCbsRzYys/")
+    assert parsed_user_reel is not None
+    assert parsed_user_reel["shortcode"] == "DhPCbsRzYys"
+    assert parsed_user_reel["canonical_url"] == "https://www.instagram.com/reel/DhPCbsRzYys/"
+    assert parsed_user_reel["embed_url"] == "https://www.instagram.com/reel/DhPCbsRzYys/embed/"
+
+    parsed_user_post = parse_instagram_reel("instagram.com/shubham.kumar.shiv/p/AbCdEf123/?igsh=xyz")
+    assert parsed_user_post is not None
+    assert parsed_user_post["shortcode"] == "AbCdEf123"
+    assert parsed_user_post["canonical_url"] == "https://www.instagram.com/p/AbCdEf123/"
+
+    assert parse_instagram_reel("https://www.instagram.com/reels/audio/12345678/") is None
     assert parse_instagram_reel("https://youtube.com/shorts/abc123") is None
 
     app, fake_sheets = app_ctx
@@ -1930,7 +1973,12 @@ def test_ai_reels_cms_inspect_and_public_portfolio(app_ctx, monkeypatch):
             self.headers = headers or {}
 
     def _fake_get(url, headers=None, timeout=6, allow_redirects=True):
-        if "instagram.com/reel/Cx9AiEducat" in url:
+        if "youtube.com/oembed" in url:
+            return _FakeIGResp(
+                200,
+                text='{"title":"AI Attention Explained on Shorts","author_name":"Shubham","thumbnail_url":"https://i.ytimg.com/vi/YtAiShort99/hqdefault.jpg"}',
+            )
+        if "instagram.com/reel/Cx9AiEducat" in url or "instagram.com/reel/DhPCbsRzYys" in url or "shubham.kumar.shiv/reel/DhPCbsRzYys" in url:
             html_doc = (
                 '<html><head>'
                 '<meta property="og:image" content="https://scontent.cdninstagram.com/v/cover.jpg" />'
@@ -1948,12 +1996,89 @@ def test_ai_reels_cms_inspect_and_public_portfolio(app_ctx, monkeypatch):
     inspect_resp = client.post(
         "/admin/api/reels/inspect",
         headers={"X-CSRF-Token": csrf},
-        json={"url": "https://www.instagram.com/reel/Cx9AiEducat/"},
+        json={"url": "https://www.instagram.com/Cx9AiEducat/".replace("/Cx9AiEducat/", "/reel/Cx9AiEducat/")},
     )
     assert inspect_resp.status_code == 200
     ins = inspect_resp.get_json()
     assert ins["thumbnail_url"] == "https://scontent.cdninstagram.com/v/cover.jpg"
     assert ins["video_url"] == "https://scontent.cdninstagram.com/v/reel.mp4"
+
+    inspect_user_resp = client.post(
+        "/admin/api/reels/inspect",
+        headers={"X-CSRF-Token": csrf},
+        json={"url": "https://www.instagram.com/shubham.kumar.shiv/reel/DhPCbsRzYys/"},
+    )
+    assert inspect_user_resp.status_code == 200
+    assert inspect_user_resp.get_json()["shortcode"] == "DhPCbsRzYys"
+
+    # YouTube Shorts fetch in AI Reels inspector & oEmbed auto-fill
+    _orig_fake_get = _fake_get
+
+    def _fake_get_with_yt(url, params=None, headers=None, timeout=6, allow_redirects=True):
+        if "youtube.com/oembed" in url:
+            class _FakeOEmbed:
+                ok = True
+                status_code = 200
+
+                def json(self):
+                    return {
+                        "title": "AI Attention Explained on Shorts",
+                        "author_name": "Shubham",
+                        "thumbnail_url": "https://i.ytimg.com/vi/YtAiShort99/hqdefault.jpg",
+                    }
+
+            return _FakeOEmbed()
+        return _orig_fake_get(url, headers=headers, timeout=timeout, allow_redirects=allow_redirects)
+
+    monkeypatch.setattr(req_mod, "get", _fake_get_with_yt)
+    inspect_yt = client.post(
+        "/admin/api/reels/inspect",
+        headers={"X-CSRF-Token": csrf},
+        json={"url": "https://www.youtube.com/shorts/YtAiShort99"},
+    )
+    assert inspect_yt.status_code == 200
+    yt_meta = inspect_yt.get_json()
+    assert yt_meta["provider"] == "youtube"
+    assert yt_meta["youtube_video_id"] == "YtAiShort99"
+    assert yt_meta["title"] == "AI Attention Explained on Shorts"
+    assert yt_meta["thumbnail_url"] == "https://i.ytimg.com/vi/YtAiShort99/hqdefault.jpg"
+
+    yt_reel = client.post(
+        "/admin/api/reels",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "title": yt_meta["title"],
+            "topic": "YouTube Shorts",
+            "instagram_url": yt_meta["instagram_url"],
+            "thumbnail_url": yt_meta["thumbnail_url"],
+            "status": "published",
+        },
+    )
+    assert yt_reel.status_code == 201
+    yt_item = yt_reel.get_json()["item"]
+    assert yt_item["provider"] == "youtube"
+    assert yt_item["youtube_video_id"] == "YtAiShort99"
+
+    # Duplicate reel (even via watch?v=... instead of /shorts/) is rejected cleanly
+    dup_yt = client.post(
+        "/admin/api/reels",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "title": "Duplicate Attempt",
+            "instagram_url": "https://www.youtube.com/watch?v=YtAiShort99",
+            "status": "published",
+        },
+    )
+    assert dup_yt.status_code == 400
+    assert "already uploaded" in dup_yt.get_json()["message"].lower()
+
+    dup_inspect = client.post(
+        "/admin/api/reels/inspect",
+        headers={"X-CSRF-Token": csrf},
+        json={"url": "https://youtu.be/YtAiShort99"},
+    )
+    assert dup_inspect.status_code == 200
+    assert dup_inspect.get_json()["already_uploaded"] is True
 
     # Save published AI Reel + one draft Reel
     pub_reel = client.post(
@@ -1982,15 +2107,24 @@ def test_ai_reels_cms_inspect_and_public_portfolio(app_ctx, monkeypatch):
     )
     assert draft_reel.status_code == 201
 
-    # Verify /admin/reels and redesigned dashboard include motion & AI reels
+    # Verify /admin/reels and redesigned dashboard include motion, sortable drag-reorder & AI reels
     reels_admin = client.get("/admin/reels")
     assert reels_admin.status_code == 200
-    assert "Transformers in 60 Seconds" in reels_admin.get_data(as_text=True)
+    reels_admin_html = reels_admin.get_data(as_text=True)
+    assert "Transformers in 60 Seconds" in reels_admin_html
+    assert "initSortableBoard" in reels_admin_html
+    assert "initSmoothReorder" not in reels_admin_html
+    assert "resetReelForm" in reels_admin_html
 
     dash_html = client.get("/admin/dashboard").get_data(as_text=True)
     assert "animateStatValue" in dash_html
     assert 'id="dashReelsSection"' in dash_html
     assert 'id="dashContentSection"' in dash_html
+    assert 'href="/admin/reels"' in dash_html
+    assert 'href="/admin/content"' in dash_html
+
+    admin_css = open(os.path.join(app.static_folder, "css", "admin.css"), encoding="utf-8").read()
+    assert ".admin-content > .panel-card.dash-anim-in" in admin_css
 
     # Also save an embed-only reel (no thumbnail/mp4) -> public homepage must render live Instagram iframe directly
     embed_only = client.post(
@@ -2004,13 +2138,35 @@ def test_ai_reels_cms_inspect_and_public_portfolio(app_ctx, monkeypatch):
     )
     assert embed_only.status_code == 201
 
-    # Public portfolio shows published reel with custom player + volume slider + inline embed fallback, never draft reel
+    # Drag reorder endpoint updates order cleanly
+    reorder_resp = client.post(
+        "/admin/api/reels/reorder",
+        headers={"X-CSRF-Token": csrf},
+        json={"ordered_ids": [yt_item["id"], reel_id]},
+    )
+    assert reorder_resp.status_code == 200
+    assert client.get("/api/portfolio").get_json()["reels"][0]["id"] == yt_item["id"]
+
+    # Homepage keeps only All Reels nav link (no homepage reels section); /reels page serves published reels cleanly
     home_html = client.get("/").get_data(as_text=True)
-    assert 'id="ai-reels"' in home_html
-    assert "Transformers in 60 Seconds" in home_html
-    assert "ai-reel-vol-slider" in home_html
-    assert "https://www.instagram.com/reel/EmbedLive99/embed/" in home_html
+    assert 'id="ai-reels"' not in home_html
+    assert 'href="/reels"' in home_html
     assert "Hidden Draft Reel" not in home_html
+
+    # Dedicated /reels page renders all published reels, pure play area, pause-only title overlay, custom volume slider, and topic filters
+    all_reels_resp = client.get("/reels")
+    assert all_reels_resp.status_code == 200
+    all_reels_html = all_reels_resp.get_data(as_text=True)
+    assert "All <span>AI Bytes</span>" in all_reels_html
+    assert 'id="all-reels-grid"' in all_reels_html
+    assert 'data-reel-topic="all"' in all_reels_html
+    assert "ai-reel-title-overlay" in all_reels_html
+    assert "ai-reel-vol-slider" in all_reels_html
+    assert 'data-reel-yt-player data-video-id="YtAiShort99"' in all_reels_html
+    assert "https://www.instagram.com/reel/EmbedLive99/embed/" in all_reels_html
+    assert "Transformers in 60 Seconds" in all_reels_html
+    assert "AI Attention Explained on Shorts" in all_reels_html
+    assert "Hidden Draft Reel" not in all_reels_html
 
     # Proxy serves verified published thumbnail and rejects draft/missing ID
     thumb_ok = client.get(f"/media/reel-thumb/{reel_id}")
@@ -2019,8 +2175,9 @@ def test_ai_reels_cms_inspect_and_public_portfolio(app_ctx, monkeypatch):
     assert client.get(f"/media/reel-thumb/{draft_reel.get_json()['item']['id']}").status_code == 404
 
 
-def test_dashboard_html_content_upload_and_share_link(app_ctx):
+def test_dashboard_html_content_upload_and_share_link(app_ctx, monkeypatch):
     import io
+    import requests as req_mod
 
     app, fake_sheets = app_ctx
     client = app.test_client()
@@ -2063,6 +2220,57 @@ def test_dashboard_html_content_upload_and_share_link(app_ctx):
     assert shared_page.status_code == 200
     assert "text/html" in (shared_page.content_type or "")
     assert "<h1>RAG Study Notes</h1>" in shared_page.get_data(as_text=True)
+
+    # Google Drive link hosting works & renders HTML on /content/<slug>
+    drive_resp = client.post(
+        "/admin/api/content-pages/upload",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "title": "Drive AI Notes",
+            "slug": "drive-ai-notes",
+            "external_url": "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz12345/view?usp=sharing",
+        },
+    )
+    assert drive_resp.status_code == 201
+    drive_item = drive_resp.get_json()["item"]
+    assert drive_item["storage_provider"] == "gdrive"
+    assert drive_item["storage_url"] == "https://drive.google.com/uc?export=download&id=1AbCdEfGhIjKlMnOpQrStUvWxYz12345"
+
+    class _FakeDriveResp:
+        ok = True
+        url = "https://drive.usercontent.google.com/download"
+        text = "<!doctype html><html><body><h2>Hosted via Google Drive</h2></body></html>"
+
+    monkeypatch.setattr(req_mod, "get", lambda *a, **kw: _FakeDriveResp())
+    drive_page = anon_client.get("/content/drive-ai-notes")
+    assert drive_page.status_code == 200
+    assert "<h2>Hosted via Google Drive</h2>" in drive_page.get_data(as_text=True)
+
+    # Cloudinary mode uploads raw HTML bytes cleanly when configured
+    img_svc = app.extensions["image_service"]
+    monkeypatch.setattr(img_svc, "cloud_name", "demo-cloud")
+    monkeypatch.setattr(img_svc, "api_key", "key123")
+    monkeypatch.setattr(img_svc, "api_secret", "sec123")
+    monkeypatch.setattr(
+        img_svc,
+        "upload_raw_bytes",
+        lambda data, filename, mimetype="text/html", folder="": "https://res.cloudinary.com/demo-cloud/raw/upload/v1/cloud-page.html",
+    )
+    cloud_resp = client.post(
+        "/admin/api/content-pages/upload",
+        headers={"X-CSRF-Token": csrf},
+        data={
+            "html_file": (io.BytesIO(b"<html><body>Cloud</body></html>"), "cloud-page.html"),
+            "title": "Cloud Page",
+            "slug": "cloud-page",
+            "storage_mode": "cloudinary",
+        },
+        content_type="multipart/form-data",
+    )
+    assert cloud_resp.status_code == 201
+    cloud_item = cloud_resp.get_json()["item"]
+    assert cloud_item["storage_provider"] == "cloudinary"
+    assert cloud_item["storage_url"].startswith("https://res.cloudinary.com/demo-cloud/raw/upload/")
 
     # Dedicated /admin/content page & sidebar nav work cleanly
     assert app.test_client().get("/admin/content").status_code == 302

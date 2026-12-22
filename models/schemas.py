@@ -766,7 +766,11 @@ def parse_project_video(url: str, mode: str = "video") -> Optional[Dict[str, str
 def parse_instagram_reel(url: str) -> Optional[Dict[str, str]]:
     """Parse an Instagram Reel/Post URL into canonical link, embed URL, and shortcode."""
     cleaned = (url or "").strip()
-    if not cleaned or not is_safe_url(cleaned, allow_relative=False):
+    if not cleaned:
+        return None
+    if cleaned.lower().startswith(("instagram.com/", "www.instagram.com/", "instagr.am/")):
+        cleaned = f"https://{cleaned}"
+    if not is_safe_url(cleaned, allow_relative=False):
         return None
 
     parsed = urlparse(cleaned)
@@ -775,14 +779,25 @@ def parse_instagram_reel(url: str) -> Optional[Dict[str, str]]:
         return None
 
     path = parsed.path or ""
-    match = re.match(r"^/(?:reel|reels|p|tv)/([A-Za-z0-9_-]{5,})(?:/|$)", path)
+    if re.match(r"^/(?:reels|reel)/audio(?:/|$)", path, flags=re.IGNORECASE):
+        return None
+
+    match = re.match(
+        r"^/(?:(?!reel/|reels/|p/|tv/|share/)[A-Za-z0-9._]+/)?(reel|reels|p|tv)/([A-Za-z0-9_-]{5,})(?:/|$)",
+        path,
+    )
     if not match:
         return None
 
-    shortcode = match.group(1)
+    raw_kind = match.group(1).lower()
+    shortcode = match.group(2)
+    if shortcode.lower() in {"audio", "videos", "tagged"}:
+        return None
+
+    media_kind = "p" if raw_kind == "p" else ("tv" if raw_kind == "tv" else "reel")
     return {
         "shortcode": shortcode,
-        "canonical_url": f"https://www.instagram.com/reel/{shortcode}/",
-        "embed_url": f"https://www.instagram.com/reel/{shortcode}/embed/",
-        "embed_captioned_url": f"https://www.instagram.com/reel/{shortcode}/embed/captioned/",
+        "canonical_url": f"https://www.instagram.com/{media_kind}/{shortcode}/",
+        "embed_url": f"https://www.instagram.com/{media_kind}/{shortcode}/embed/",
+        "embed_captioned_url": f"https://www.instagram.com/{media_kind}/{shortcode}/embed/captioned/",
     }

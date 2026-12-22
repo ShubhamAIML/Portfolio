@@ -33,7 +33,8 @@
                         <div style="min-width:0;">
                             <div class="recent-proj-title">{{ it.title }}</div>
                             <div class="form-help" style="margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                                <code>{{ it.share_path }}</code> · {{ ((it.size_bytes or 0) // 1024) or 1 }} KB
+                                <code>{{ it.share_path }}</code> · {% if it.size_bytes %}{{ ((it.size_bytes or 0) // 1024) or 1 }} KB · {% endif %}
+                                <span style="text-transform:uppercase; font-weight:600;">{{ it.storage_provider or 'sheets' }}</span>
                             </div>
                         </div>
                     </div>
@@ -42,6 +43,11 @@
                         <button type="button" class="btn btn-secondary btn-sm copy-content-link-btn" data-url="{{ it.share_url }}" title="Copy Shareable Link">
                             <i class="fas fa-copy"></i> Copy Link
                         </button>
+                        {% if it.storage_url and it.storage_url.startswith('http') %}
+                        <a href="{{ it.storage_url }}" target="_blank" class="btn btn-ghost btn-sm" title="Open Source Storage URL ({{ it.storage_provider }})">
+                            <i class="fas fa-cloud"></i>
+                        </a>
+                        {% endif %}
                         <a href="{{ it.share_path }}" target="_blank" class="btn btn-ghost btn-sm" title="Open HTML Page">
                             <i class="fas fa-arrow-up-right-from-square"></i>
                         </a>
@@ -60,10 +66,19 @@
 
     <form class="panel-card sticky-preview" id="contentUploadForm">
         <div class="panel-header">
-            <div class="panel-title">Upload HTML &amp; Get Share Link</div>
+            <div class="panel-title">Host HTML &amp; Get Share Link</div>
         </div>
 
-        <div class="form-group">
+        <div class="content-mode-tabs" role="tablist" aria-label="HTML Source Mode">
+            <button type="button" class="content-mode-tab is-active" data-mode="file">
+                <i class="fas fa-file-arrow-up"></i> Upload HTML File
+            </button>
+            <button type="button" class="content-mode-tab" data-mode="link">
+                <i class="fab fa-google-drive"></i> Drive / External Link
+            </button>
+        </div>
+
+        <div id="contentFileModeGroup" class="form-group">
             <label class="form-label" for="contentPageFile">HTML File (<code>.html</code> / <code>.htm</code>) *</label>
             <div class="content-file-drop">
                 <input type="file" id="contentPageFile" accept=".html,.htm,text/html" class="content-file-input">
@@ -72,6 +87,23 @@
                     <span>Choose an HTML file or drop it here</span>
                 </div>
             </div>
+            <label class="content-cloud-toggle">
+                <input type="checkbox" id="contentUseCloudinary" {% if not cloudinary_configured %}disabled{% endif %}>
+                <span>
+                    <strong>Host in Cloudinary (Raw Storage)</strong>
+                    {% if cloudinary_configured %}
+                    — Uploads <code>.html</code> directly to Cloudinary + keeps <code>/content/&lt;slug&gt;</code> rendering live in browser.
+                    {% else %}
+                    — Configure <code>CLOUDINARY_*</code> in <code>.env</code> to enable (or use Google Drive link tab).
+                    {% endif %}
+                </span>
+            </label>
+        </div>
+
+        <div id="contentLinkModeGroup" class="form-group is-hidden">
+            <label class="form-label" for="contentExternalUrl">Google Drive or External HTML URL *</label>
+            <input type="url" id="contentExternalUrl" class="form-input" placeholder="https://drive.google.com/file/d/.../view or Cloudinary/hosted URL">
+            <div class="form-help">Paste a public Google Drive link (Anyone with link) or Cloudinary raw HTML URL — <code>/content/&lt;slug&gt;</code> will render it cleanly as a webpage.</div>
         </div>
 
         <div class="form-group">
@@ -86,7 +118,7 @@
         </div>
 
         <button type="submit" class="btn btn-primary btn-block" id="contentSubmitBtn">
-            <i class="fas fa-link"></i> Upload &amp; Create Share Link
+            <i class="fas fa-link"></i> Save &amp; Create Share Link
         </button>
     </form>
 </div>
@@ -100,6 +132,20 @@ document.addEventListener("DOMContentLoaded", function () {
     const form = document.getElementById("contentUploadForm");
     const fileInput = document.getElementById("contentPageFile");
     const fileLabel = document.getElementById("contentPageFileLabel");
+    const externalUrlInput = document.getElementById("contentExternalUrl");
+    const fileModeGroup = document.getElementById("contentFileModeGroup");
+    const linkModeGroup = document.getElementById("contentLinkModeGroup");
+    const cloudToggle = document.getElementById("contentUseCloudinary");
+    let sourceMode = "file";
+
+    document.querySelectorAll("#contentUploadForm .content-mode-tab").forEach(tab => {
+        tab.addEventListener("click", function () {
+            sourceMode = this.getAttribute("data-mode") || "file";
+            document.querySelectorAll("#contentUploadForm .content-mode-tab").forEach(t => t.classList.toggle("is-active", t === this));
+            if (fileModeGroup) fileModeGroup.classList.toggle("is-hidden", sourceMode !== "file");
+            if (linkModeGroup) linkModeGroup.classList.toggle("is-hidden", sourceMode !== "link");
+        });
+    });
 
     function esc(s) {
         return String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
@@ -155,7 +201,8 @@ document.addEventListener("DOMContentLoaded", function () {
                         <div style="min-width:0;">
                             <div class="recent-proj-title">${esc(it.title)}</div>
                             <div class="form-help" style="margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                                <code>${esc(it.share_path)}</code> · ${Math.max(1, Math.round((it.size_bytes || 0) / 1024))} KB
+                                <code>${esc(it.share_path)}</code> · ${it.size_bytes ? `${Math.max(1, Math.round(it.size_bytes / 1024))} KB · ` : ""}
+                                <span style="text-transform:uppercase; font-weight:600;">${esc(it.storage_provider || "sheets")}</span>
                             </div>
                         </div>
                     </div>
@@ -164,6 +211,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         <button type="button" class="btn btn-secondary btn-sm copy-content-link-btn" data-url="${esc(it.share_url)}" title="Copy Shareable Link">
                             <i class="fas fa-copy"></i> Copy Link
                         </button>
+                        ${(it.storage_url && it.storage_url.startsWith("http")) ? `<a href="${esc(it.storage_url)}" target="_blank" class="btn btn-ghost btn-sm" title="Open Source Storage URL"><i class="fas fa-cloud"></i></a>` : ""}
                         <a href="${esc(it.share_path)}" target="_blank" class="btn btn-ghost btn-sm" title="Open HTML Page"><i class="fas fa-arrow-up-right-from-square"></i></a>
                         <button type="button" class="btn btn-danger btn-sm delete-content-item-btn" data-id="${esc(it.id)}" data-title="${esc(it.title)}" title="Delete"><i class="fas fa-trash"></i></button>
                     </div>
@@ -193,22 +241,45 @@ document.addEventListener("DOMContentLoaded", function () {
     if (form) {
         form.addEventListener("submit", async function (e) {
             e.preventDefault();
-            const f = fileInput && fileInput.files && fileInput.files[0];
-            if (!f) {
-                showToast("Select an .html or .htm file first.", "warning");
-                return;
-            }
-            const fd = new FormData();
-            fd.append("html_file", f);
-            fd.append("title", document.getElementById("contentTitleInput").value.trim());
-            fd.append("slug", document.getElementById("contentSlugInput").value.trim());
+            const titleVal = document.getElementById("contentTitleInput").value.trim();
+            const slugVal = document.getElementById("contentSlugInput").value.trim();
+            const btn = document.getElementById("contentSubmitBtn");
             try {
-                const res = await adminFetch("/admin/api/content-pages/upload", {
-                    method: "POST",
-                    button: document.getElementById("contentSubmitBtn"),
-                    loadingText: "Uploading...",
-                    body: fd
-                });
+                let res;
+                if (sourceMode === "link") {
+                    const extUrl = externalUrlInput ? externalUrlInput.value.trim() : "";
+                    if (!extUrl) {
+                        showToast("Paste a Google Drive or external HTML link first.", "warning");
+                        return;
+                    }
+                    res = await adminFetch("/admin/api/content-pages/upload", {
+                        method: "POST",
+                        button: btn,
+                        loadingText: "Saving...",
+                        body: JSON.stringify({
+                            title: titleVal,
+                            slug: slugVal,
+                            external_url: extUrl
+                        })
+                    });
+                } else {
+                    const f = fileInput && fileInput.files && fileInput.files[0];
+                    if (!f) {
+                        showToast("Select an .html or .htm file first.", "warning");
+                        return;
+                    }
+                    const fd = new FormData();
+                    fd.append("html_file", f);
+                    fd.append("title", titleVal);
+                    fd.append("slug", slugVal);
+                    fd.append("storage_mode", (cloudToggle && cloudToggle.checked) ? "cloudinary" : "auto");
+                    res = await adminFetch("/admin/api/content-pages/upload", {
+                        method: "POST",
+                        button: btn,
+                        loadingText: "Uploading...",
+                        body: fd
+                    });
+                }
                 showToast(res.message, "success");
                 form.reset();
                 if (fileLabel) fileLabel.innerHTML = '<i class="fas fa-cloud-arrow-up"></i><span>Choose an HTML file or drop it here</span>';

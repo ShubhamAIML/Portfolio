@@ -24,6 +24,7 @@ from services.auth_service import (
     format_session_timestamp,
     verify_csrf_token,
 )
+from services.content_pages_service import infer_content_storage_provider
 from services.email_service import EmailService
 from services.gemini_project_service import GeminiServiceError
 from services.google_sheets import SheetsServiceError
@@ -132,6 +133,7 @@ def dashboard():
         "admin/dashboard.html",
         active_nav="overview",
         sheets_configured=ext["sheets_client"].is_cms_configured(),
+        cloudinary_configured=ext["image_service"].has_external_storage,
         service_account_email=ext["sheets_client"].get_service_account_email(),
         login_at=format_session_timestamp(session.get("admin_login_at", 0)),
     )
@@ -227,6 +229,7 @@ def projects_page():
         warning=None,
         needs_hydration=needs_hydration,
         sheets_configured=ext["sheets_client"].is_cms_configured(),
+        cloudinary_configured=ext["image_service"].has_external_storage,
     )
 
 
@@ -779,6 +782,7 @@ def reels_page():
         warning=None,
         needs_hydration=needs_hydration,
         sheets_configured=ext["sheets_client"].is_cms_configured(),
+        cloudinary_configured=ext["image_service"].has_external_storage,
     )
 
 
@@ -811,6 +815,7 @@ def content_page():
         warning=None,
         needs_hydration=needs_hydration,
         sheets_configured=ext["sheets_client"].is_cms_configured(),
+        cloudinary_configured=ext["image_service"].has_external_storage,
     )
 
 
@@ -822,6 +827,13 @@ def api_inspect_reel():
     reel_url = str(payload.get("url", "")).strip()
     try:
         meta = fetch_instagram_reel_metadata(reel_url)
+        dup = current_app.extensions["reels_service"].find_duplicate({"instagram_url": meta.get("instagram_url") or reel_url})
+        if dup:
+            meta["already_uploaded"] = True
+            meta["existing_title"] = str(dup.get("title") or "")
+            meta["warning"] = f"Already uploaded ('{dup.get('title') or dup.get('id')}')."
+        else:
+            meta["already_uploaded"] = False
         return jsonify({"status": "success", **meta})
     except ValueError as exc:
         return _json_error(str(exc), 400)
@@ -877,27 +889,48 @@ def api_upload_content_page():
             raw_bytes = file_obj.read()
             title = str(request.form.get("title", "")).strip()
             slug = str(request.form.get("slug", "")).strip()
+            storage_mode = str(request.form.get("storage_mode", "auto")).strip().lower()
+            created = svc.create_from_upload(
+                title=title,
+                raw_bytes=raw_bytes,
+                filename=fname,
+                slug=slug,
+                image_service=img_svc,
+                storage_mode=storage_mode,
+            )
         else:
-            payload = request.get_json(silent=True) or {}
-            html_body = str(payload.get("html_content", "") or "")
-            raw_bytes = html_body.encode("utf-8")
-            fname = str(payload.get("filename", "") or "page.html").strip()
-            title = str(payload.get("title", "")).strip()
-            slug = str(payload.get("slug", "")).strip()
+            payload = request.get_json(silent=True) if request.is_json else None
+            src = payload if isinstance(payload, dict) else request.form
+            external_url = str(src.get("external_url") or src.get("storage_url") or "").strip()
+            title = str(src.get("title", "")).strip()
+            slug = str(src.get("slug", "")).strip()
+            if external_url:
+                created = svc.create_from_external_url(
+                    title=title,
+                    external_url=external_url,
+                    slug=slug,
+                )
+            else:
+                html_body = str(src.get("html_content", "") or "")
+                raw_bytes = html_body.encode("utf-8")
+                fname = str(src.get("filename", "") or "page.html").strip()
+                storage_mode = str(src.get("storage_mode", "auto")).strip().lower()
+                created = svc.create_from_upload(
+                    title=title,
+                    raw_bytes=raw_bytes,
+                    filename=fname,
+                    slug=slug,
+                    image_service=img_svc,
+                    storage_mode=storage_mode,
+                )
 
-        created = svc.create_from_upload(
-            title=title,
-            raw_bytes=raw_bytes,
-            filename=fname,
-            slug=slug,
-            image_service=img_svc,
-        )
         summary = {
             "id": created["id"],
             "title": created["title"],
             "slug": created["slug"],
             "filename": created["filename"],
             "storage_url": created.get("storage_url", ""),
+            "storage_provider": infer_content_storage_provider(created),
             "size_bytes": created.get("size_bytes", 0),
             "status": created.get("status", "active"),
             "created_at": created.get("created_at", ""),
@@ -905,9 +938,10 @@ def api_upload_content_page():
             "share_url": url_for("public.view_content_page", slug=created["slug"], _external=True),
             "share_path": f"/content/{created['slug']}",
         }
-        return jsonify({"status": "success", "message": "HTML content page uploaded & share link ready!", "item": summary}), 201
-    except (ValueError, SheetsServiceError) as exc:
-        return _json_error(str(exc), 400 if isinstance(exc, ValueError) else 503)
+        return jsonify({"status": "success", "message": "HTML content page saved & share link ready!", "item": summary}), 201
+    except (ValueError, RuntimeError, SheetsServiceError) as exc:
+        code = 400 if isinstance(exc, ValueError) else 503
+        return _json_error(str(exc), code)
 
 
 @admin_bp.route("/api/content-pages/<item_id>", methods=["PUT", "PATCH"])
@@ -1289,6 +1323,23 @@ def api_apply_cloudinary_asset():
         clean_url = normalize_url(raw_url, "Asset URL", allow_relative=True)
         if not clean_url:
             raise ValueError("A valid asset URL is required.")
+
+        if target == "content_page":
+            raw_title = str(payload.get("title") or clean_url.split("?")[0].rstrip("/").rsplit("/", 1)[-1]).strip()
+            clean_title = raw_title.rsplit(".", 1)[0].replace("-", " ").replace("_", " ").strip() or "HTML Page"
+            created = ext["content_pages_service"].create_from_external_url(
+                title=clean_title,
+                external_url=clean_url,
+            )
+            share_path = f"/content/{created['slug']}"
+            return jsonify(
+                {
+                    "status": "success",
+                    "message": f"Shareable HTML page created: {share_path}",
+                    "share_path": share_path,
+                    "share_url": url_for("public.view_content_page", slug=created["slug"], _external=True),
+                }
+            )
 
         if target in {"profile_image", "resume_pdf"}:
             profile, err = ext["profile_service"].get(force_refresh=True)

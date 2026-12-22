@@ -254,6 +254,22 @@ def projects():
     return render_template("projects.html", **ctx)
 
 
+@public_bp.route("/reels")
+@public_bp.route("/ai-bytes")
+def reels():
+    ctx = _public_cms_context()
+    if ctx["settings"].get("maintenance_mode") and not current_app.extensions["auth_service"].is_authenticated():
+        return render_template("maintenance.html", **ctx), 503
+    seen_topics = set()
+    reel_topics = []
+    for item in ctx.get("reels") or []:
+        t = str(item.get("topic") or "AI Education").strip()
+        if t and t.lower() not in seen_topics:
+            seen_topics.add(t.lower())
+            reel_topics.append(t)
+    return render_template("reels.html", reel_topics=reel_topics, **ctx)
+
+
 @public_bp.route("/projects/<slug_or_id>")
 def project_detail(slug_or_id: str):
     ctx = _public_cms_context()
@@ -480,12 +496,12 @@ def reel_thumbnail_proxy(reel_id: str):
         return resp
 
     try:
+        req_headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+        if "instagram" in thumb_url.lower() or "cdninstagram" in thumb_url.lower() or "fbcdn" in thumb_url.lower():
+            req_headers["Referer"] = "https://www.instagram.com/"
         upstream = requests.get(
             thumb_url,
-            headers={
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-                "Referer": "https://www.instagram.com/",
-            },
+            headers=req_headers,
             timeout=8,
         )
         ctype = (upstream.headers.get("Content-Type") or "image/jpeg").split(";")[0].strip().lower()
