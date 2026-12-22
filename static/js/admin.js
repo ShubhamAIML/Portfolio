@@ -1737,6 +1737,15 @@
         }
 
         function startFloating(card) {
+            const animAncestor = board.closest(".dash-anim-in");
+            if (animAncestor) {
+                animAncestor.style.animation = "none";
+                animAncestor.style.transform = "none";
+            }
+            board.querySelectorAll(".dash-row-reveal").forEach(el => {
+                el.classList.remove("dash-row-reveal");
+                el.style.animation = "none";
+            });
             const rect = card.getBoundingClientRect();
             placeholder = document.createElement("div");
             placeholder.className = placeholderClass;
@@ -1750,6 +1759,7 @@
             card.style.top = rect.top + "px";
             card.style.width = rect.width + "px";
             card.style.margin = "0";
+            card.style.zIndex = "9999";
             document.body.classList.add("is-dragging-projects");
         }
 

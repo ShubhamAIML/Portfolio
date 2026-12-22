@@ -2125,6 +2125,8 @@ def test_ai_reels_cms_inspect_and_public_portfolio(app_ctx, monkeypatch):
 
     admin_css = open(os.path.join(app.static_folder, "css", "admin.css"), encoding="utf-8").read()
     assert ".admin-content > .panel-card.dash-anim-in" in admin_css
+    assert ".recent-proj-item.is-floating" in admin_css
+    assert "dashReelsBoard" in dash_html
 
     # Also save an embed-only reel (no thumbnail/mp4) -> public homepage must render live Instagram iframe directly
     embed_only = client.post(

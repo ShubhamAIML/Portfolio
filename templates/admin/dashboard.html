@@ -635,10 +635,11 @@ document.addEventListener("DOMContentLoaded", function () {
             container.innerHTML = '<div class="empty-state" style="padding:22px 12px;"><i class="fab fa-instagram"></i><p>No AI reels added yet. Paste a YouTube or Instagram reel link on the left.</p></div>';
             return;
         }
-        container.innerHTML = `<div class="dash-reels-list" id="dashReelsBoard">${reels.slice(0, 6).map((r, idx) => `
-            <div class="recent-proj-item dash-row-reveal" data-id="${esc(r.id)}" style="--row-idx:${idx};">
+        container.innerHTML = `<div class="dash-reels-list" id="dashReelsBoard">${reels.map((r, idx) => `
+            <div class="recent-proj-item dash-row-reveal" data-id="${esc(r.id)}" style="--row-idx:${Math.min(idx, 8)};">
                 <div class="recent-proj-left">
                     <button type="button" class="drag-handle" title="Drag to reorder" style="width:28px; height:28px; flex-shrink:0;"><i class="fas fa-grip-vertical"></i></button>
+                    <span class="order-pill">#<span class="dash-reel-idx">${idx + 1}</span></span>
                     <img src="${esc(r.thumbnail_url || window.EMPTY_IMAGE_PLACEHOLDER)}" alt="${esc(r.title)}" class="dash-reel-mini-thumb" draggable="false">
                     <div style="min-width:0;">
                         <div class="recent-proj-title">${esc(r.title)}</div>
@@ -663,12 +664,19 @@ document.addEventListener("DOMContentLoaded", function () {
                 itemSelector: ".recent-proj-item",
                 handleSelector: ".drag-handle",
                 placeholderText: "Drop reel here",
-                onDropComplete: async (topIds) => {
-                    const restIds = cachedDashReels.map(r => String(r.id)).filter(id => !topIds.includes(id));
+                onOrderVisualUpdate: () => {
+                    dashBoard.querySelectorAll(".recent-proj-item").forEach((el, i) => {
+                        const badge = el.querySelector(".dash-reel-idx");
+                        if (badge) badge.textContent = String(i + 1);
+                    });
+                },
+                onDropComplete: async (orderedIds) => {
+                    const orderMap = new Map(orderedIds.map((id, i) => [id, i]));
+                    cachedDashReels = cachedDashReels.slice().sort((a, b) => (orderMap.get(String(a.id)) ?? 999) - (orderMap.get(String(b.id)) ?? 999));
                     try {
                         const res = await adminFetch("/admin/api/reels/reorder", {
                             method: "POST",
-                            body: JSON.stringify({ ordered_ids: topIds.concat(restIds) })
+                            body: JSON.stringify({ ordered_ids: orderedIds })
                         });
                         if (dashBoard.__sortableController) dashBoard.__sortableController.markSaved();
                         showToast(res.message || "Reels order saved!", "success");

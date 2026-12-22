@@ -4945,14 +4945,28 @@ html[data-theme="light"] .upload-dropzone {
 .admin-content > .panel-card.dash-anim-in,
 .admin-content > .two-col-grid.dash-anim-in {
     opacity: 1;
-    animation: dashFadeSlideUp 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: dashFadeSlideUp 0.48s cubic-bezier(0.22, 1, 0.36, 1) backwards;
     animation-delay: calc(var(--anim-idx, 0) * 55ms);
 }
 
 .dash-row-reveal {
     opacity: 1;
-    animation: dashRowReveal 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: dashRowReveal 0.38s cubic-bezier(0.22, 1, 0.36, 1) backwards;
     animation-delay: calc(var(--row-idx, 0) * 45ms);
+}
+
+.is-dragging-projects .dash-anim-in,
+.is-dragging-projects .dash-row-reveal {
+    animation: none !important;
+}
+
+.recent-proj-item.is-floating {
+    opacity: 0.96;
+    border-color: var(--accent-start);
+    box-shadow: 0 20px 44px rgba(74, 108, 247, 0.32);
+    z-index: 120;
+    pointer-events: none;
+    animation: none !important;
 }
 
 .dash-hero {
