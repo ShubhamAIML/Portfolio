@@ -2223,6 +2223,21 @@ def test_dashboard_html_content_upload_and_share_link(app_ctx, monkeypatch):
     assert "text/html" in (shared_page.content_type or "")
     assert "<h1>RAG Study Notes</h1>" in shared_page.get_data(as_text=True)
 
+    # Favicon assets & routes serve the custom ShubCodeX logo (never Render default icon)
+    ico_resp = anon_client.get("/favicon.ico")
+    assert ico_resp.status_code == 200
+    assert "image/" in (ico_resp.content_type or "")
+    assert len(ico_resp.data) > 100
+
+    svg_resp = anon_client.get("/static/images/favicon.svg")
+    assert svg_resp.status_code == 200
+    assert "svg" in (svg_resp.content_type or "")
+
+    for route in ("/", "/projects", "/reels", "/admin"):
+        page_html = anon_client.get(route).get_data(as_text=True)
+        assert "favicon.svg" in page_html
+        assert "apple-touch-icon.png" in page_html
+
     # Google Drive link hosting works & renders HTML on /content/<slug>
     drive_resp = client.post(
         "/admin/api/content-pages/upload",

@@ -11,6 +11,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="{{ project.short_description if project else settings.site_description }}">
     <title>{{ (project.title + ' - ') if project else 'Project Not Found - ' }}{{ profile.full_name or settings.site_title or 'ShubCodeX' }}</title>
+{% include "_favicons.html" %}
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

@@ -7,7 +7,7 @@ import logging
 import re
 import threading
 from typing import Any, cast
-from flask import Blueprint, Response, abort, current_app, jsonify, render_template, request, session
+from flask import Blueprint, Response, abort, current_app, jsonify, render_template, request, send_from_directory, session
 import requests  # pyrefly: ignore[untyped-import]
 
 from models.schemas import CONTACTS_HEADERS, PROJECT_CATEGORIES, VISITORS_HEADERS, parse_project_video
@@ -235,6 +235,16 @@ def _public_cms_context() -> dict:
         "cold_sections": cold_sections,
         "needs_hydration": needs_hydration,
     }
+
+
+@public_bp.route("/favicon.ico")
+def favicon():
+    import os
+
+    images_dir = os.path.join(current_app.static_folder or "", "images")
+    resp = send_from_directory(images_dir, "favicon.ico", mimetype="image/vnd.microsoft.icon")
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
 
 
 @public_bp.route("/")
